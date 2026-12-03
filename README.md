@@ -26,6 +26,8 @@ bun run build
 2. **Entpackte Erweiterung laden** wählen und den Ordner `dist/` auswählen.
 3. Nach der Installation öffnen sich die Einstellungen automatisch. Später erreichen Sie sie über das Erweiterungssymbol → **Einstellungen**.
 
+Für den Chrome Web Store: `bun run package` baut die Erweiterung und packt sie als `transcribe-wa-web-<version>.zip`.
+
 Nach einer Codeänderung: `bun run build` ausführen und die Erweiterung unter `chrome://extensions` neu laden. Danach WhatsApp Web neu laden. Mit `bun run dev` baut ein Watcher bei jeder Änderung neu.
 
 ## API-Einstellungen
