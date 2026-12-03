@@ -12,6 +12,7 @@ header { margin-bottom: 20px; }
 .perm.missing { color: var(--warn); }
 
 .error-text { color: var(--error); }
+#modelHint code { white-space: nowrap; }
 
 details { margin: 4px 0 20px; border-top: 1px solid var(--border); padding-top: 12px; }
 summary { cursor: pointer; font-weight: 600; margin-bottom: 12px; }

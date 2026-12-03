@@ -1,15 +1,21 @@
 /**
  * Generates the extension icons (rounded square with a waveform) as PNGs
  * without image dependencies. Run once: `bun run scripts/make-icons.ts`.
+ *
+ * Colors follow the PM brand (yellow `senf` and ink), deliberately unlike
+ * WhatsApp's green so the icon is not mistaken for an official one.
+ * Also writes the Chrome Web Store icon: 128 × 128 with the artwork at
+ * 96 × 96 and 16 px transparent padding, as the store's image guidelines ask.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
 const OUT = join(import.meta.dir, "../src/static/icons");
+const STORE_OUT = join(import.meta.dir, "../docs/store");
 const SIZES = [16, 32, 48, 128];
-const BG = [0x00, 0x74, 0x5f];
-const FG = [0xff, 0xff, 0xff];
+const BG = [0xf5, 0xd7, 0x6e]; // PM senf #F5D76E
+const FG = [0x1b, 0x1a, 0x17]; // PM ink #1B1A17
 const BARS = [0.3, 0.62, 0.42, 0.78, 0.5]; // relative bar heights
 
 function crc32(data: Uint8Array): number {
@@ -53,7 +59,8 @@ function shapeAt(x: number, y: number): 0 | 1 | 2 {
   return 1;
 }
 
-function png(size: number): Uint8Array {
+/** `padding` is transparent space per side, in pixels of the final image. */
+function png(size: number, padding = 0): Uint8Array {
   const ss = 4;
   const raw = new Uint8Array(size * (size * 4 + 1));
   for (let py = 0; py < size; py++) {
@@ -63,7 +70,10 @@ function png(size: number): Uint8Array {
       let fg = 0;
       for (let sy = 0; sy < ss; sy++) {
         for (let sx = 0; sx < ss; sx++) {
-          const s = shapeAt((px + (sx + 0.5) / ss) / size, (py + (sy + 0.5) / ss) / size);
+          const inner = size - 2 * padding;
+          const ux = (px + (sx + 0.5) / ss - padding) / inner;
+          const uy = (py + (sy + 0.5) / ss - padding) / inner;
+          const s = ux < 0 || ux > 1 || uy < 0 || uy > 1 ? 0 : shapeAt(ux, uy);
           if (s === 1) bg++;
           if (s === 2) fg++;
         }
@@ -98,4 +108,6 @@ function png(size: number): Uint8Array {
 
 await mkdir(OUT, { recursive: true });
 for (const size of SIZES) await writeFile(join(OUT, `icon-${size}.png`), png(size));
-console.log(`Icons written to ${OUT}`);
+await mkdir(STORE_OUT, { recursive: true });
+await writeFile(join(STORE_OUT, "store-icon-128.png"), png(128, 16));
+console.log(`Icons written to ${OUT} and ${STORE_OUT}`);

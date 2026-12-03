@@ -10,8 +10,12 @@ import {
 import { describeError } from "../../src/shared/errors";
 import { isMessageId } from "../../src/whatsapp/dom";
 import {
+  PROVIDER_PRESETS,
   hostPermissionPattern,
   isConfigured,
+  isLocalBaseUrl,
+  providerFor,
+  requiresApiKey,
   sanitizeSettings,
   transcriptionEndpoint,
   validateBaseUrl,
@@ -33,6 +37,41 @@ describe("settings", () => {
     expect(validateBaseUrl("https://api.example.com/v1?x=1").ok).toBe(false);
     expect(validateBaseUrl("not a url").ok).toBe(false);
     expect(validateBaseUrl("").ok).toBe(false);
+  });
+
+  test("allows plain http only for localhost", () => {
+    expect(validateBaseUrl("http://localhost:8000/v1").ok).toBe(true);
+    expect(validateBaseUrl("http://127.0.0.1:9000/v1").ok).toBe(true);
+    expect(validateBaseUrl("http://localhost.example.com/v1").ok).toBe(false);
+    expect(validateBaseUrl("http://192.168.1.10:8000/v1").ok).toBe(false);
+    expect(validateBaseUrl("ftp://localhost/v1").ok).toBe(false);
+  });
+
+  test("local servers need no API key, remote services do", () => {
+    expect(isLocalBaseUrl("http://localhost:8000/v1")).toBe(true);
+    expect(isLocalBaseUrl("https://api.openai.com/v1")).toBe(false);
+    expect(requiresApiKey("http://127.0.0.1:8000/v1")).toBe(false);
+    expect(requiresApiKey("https://api.openai.com/v1")).toBe(true);
+    const local = sanitizeSettings({ baseUrl: "http://localhost:8000/v1", apiKey: "", model: "m" });
+    expect(isConfigured(local)).toBe(true);
+  });
+
+  test("maps Base URLs to dropdown entries", () => {
+    expect(providerFor("https://api.openai.com/v1")).toBe("openai");
+    expect(providerFor("https://api.openai.com/v1/")).toBe("openai");
+    expect(providerFor("http://localhost:9000/v1")).toBe("local");
+    expect(providerFor("https://api.groq.com/openai/v1")).toBe("custom");
+    expect(providerFor("")).toBe("custom");
+    for (const preset of PROVIDER_PRESETS) {
+      expect(validateBaseUrl(preset.baseUrl).ok).toBe(true);
+      expect(preset.models).toContain(preset.defaultModel);
+    }
+  });
+
+  test("local host permission matches the manifest's optional http entries", async () => {
+    const manifest = JSON.parse(await Bun.file(new URL("../../src/static/manifest.json", import.meta.url)).text());
+    expect(manifest.optional_host_permissions).toContain(hostPermissionPattern("http://localhost:8000/v1"));
+    expect(manifest.optional_host_permissions).toContain(hostPermissionPattern("http://127.0.0.1:8000/v1"));
   });
 
   test("host permission pattern covers only the API host", () => {

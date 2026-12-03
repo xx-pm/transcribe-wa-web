@@ -1,0 +1,35 @@
+# Datenschutzerklärung
+
+Gilt für die Chrome-Erweiterung „Sprachnachrichten transkribieren für WhatsApp Web“ ([Quellcode](https://github.com/xx-pm/transcribe-wa-web)). Stand: 3. Dezember 2026.
+
+Diese Erklärung steht auch auf [pm-michalik.de/de/privacy/transcribe-wa-web](https://www.pm-michalik.de/de/privacy/transcribe-wa-web). Die Fassung dort ist im Chrome Web Store verlinkt.
+
+## Kurz gesagt
+
+Die Erweiterung hat keinen eigenen Server. Der Entwickler erhält keine Daten: keine Audiodateien, keine Transkripte, keine API-Keys, keine Nutzungsstatistiken.
+
+## Welche Daten verarbeitet werden
+
+**Sprachnachrichten.** Nur wenn Sie unter einer Sprachnachricht auf „Transkribieren“ klicken (oder im Erweiterungsfenster eine Audiodatei auswählen), wird genau diese Audiodatei an den Transkriptionsdienst gesendet, den Sie in den Einstellungen selbst festgelegt haben. Das ist zum Beispiel OpenAI (`api.openai.com`), ein anderer OpenAI-kompatibler Dienst oder ein Server auf Ihrem eigenen Rechner (`localhost`). Andere Nachrichten, Kontakte oder Chats werden weder gelesen noch gesendet.
+
+**Transkripte.** Der erkannte Text wird unter der Nachricht angezeigt und nur im Arbeitsspeicher gehalten. Er wird nicht gespeichert und verschwindet beim Neuladen der Seite.
+
+**Einstellungen.** Base URL, Modell-ID, Upload-Format, maximale Dateigröße und Zeitlimit liegen lokal in Ihrem Chrome-Profil (`chrome.storage.local`). Sie werden nicht synchronisiert.
+
+**API-Key.** Der Key liegt lokal in der IndexedDB der Erweiterung. Er wird ausschließlich an den Host gesendet, für den Sie ihn eingegeben haben, als `Authorization`-Header der Transkriptionsanfrage. Über „API-Key löschen“ entfernen Sie ihn jederzeit.
+
+## Weitergabe an Dritte
+
+Audiodateien und API-Key gehen nur an den von Ihnen gewählten Transkriptionsdienst. Für dessen Umgang mit den Daten gilt die Datenschutzerklärung dieses Anbieters, bei OpenAI etwa [openai.com/policies/privacy-policy](https://openai.com/policies/privacy-policy). Bei einem lokalen Server verlassen die Daten Ihren Rechner nicht.
+
+Daten werden nicht verkauft, nicht für Werbung genutzt und nicht für Zwecke verwendet, die nichts mit dem Transkribieren zu tun haben.
+
+## Berechtigungen
+
+- **web.whatsapp.com:** um den Button unter Sprachnachrichten anzuzeigen und auf Klick die Audiodatei dieser Nachricht abzurufen.
+- **storage:** um Ihre Einstellungen lokal zu speichern.
+- **Zugriff auf den API-Host (optional):** wird beim Speichern der Einstellungen nur für den einen eingestellten Host angefragt und für einen zuvor genutzten Host wieder entfernt.
+
+## Kontakt
+
+Philipp Michalik, [hello@pm-michalik.de](mailto:hello@pm-michalik.de), Anschrift im [Impressum](https://www.pm-michalik.de/de/imprint). Fragen und Hinweise gern auch als [Issue auf GitHub](https://github.com/xx-pm/transcribe-wa-web/issues).

@@ -2,11 +2,17 @@ import { WAV_SAMPLE_RATE, bytesToBase64, encodeWav } from "../shared/audio";
 import { describeError, toErrorInfo } from "../shared/errors";
 import { callBackground } from "../shared/messages";
 import {
+  PROVIDER_PRESETS,
+  type ProviderId,
   type Settings,
   apiHost,
   deleteApiKey,
   hostPermissionPattern,
+  isLocalBaseUrl,
   loadSettings,
+  presetById,
+  providerFor,
+  requiresApiKey,
   saveSettings,
   transcriptionEndpoint,
   validateBaseUrl,
@@ -19,17 +25,23 @@ function $<T extends HTMLElement>(id: string): T {
 }
 
 const form = $<HTMLFormElement>("settings");
+const providerSelect = $<HTMLSelectElement>("provider");
+const providerHint = $<HTMLParagraphElement>("providerHint");
 const baseUrlInput = $<HTMLInputElement>("baseUrl");
 const baseUrlError = $<HTMLParagraphElement>("baseUrlError");
 const endpoint = $<HTMLElement>("endpoint");
 const hostInfo = $<HTMLDivElement>("hostInfo");
 const hostName = $<HTMLElement>("hostName");
+const hostNote = $<HTMLElement>("hostNote");
 const permissionState = $<HTMLParagraphElement>("permissionState");
 const grantButton = $<HTMLButtonElement>("grant");
+const apiKeyLabel = $<HTMLElement>("apiKeyLabel");
 const apiKeyInput = $<HTMLInputElement>("apiKey");
 const toggleKey = $<HTMLButtonElement>("toggleKey");
 const keyState = $<HTMLParagraphElement>("keyState");
 const modelInput = $<HTMLInputElement>("model");
+const modelSuggestions = $<HTMLDataListElement>("modelSuggestions");
+const modelHint = $<HTMLParagraphElement>("modelHint");
 const uploadFormat = $<HTMLSelectElement>("uploadFormat");
 const maxFileSizeMb = $<HTMLInputElement>("maxFileSizeMb");
 const timeoutSec = $<HTMLInputElement>("timeoutSec");
@@ -44,28 +56,89 @@ function setStatus(text: string, tone: "ok" | "warn" | "error" | "" = ""): void 
   status.className = `status-line ${tone}`;
 }
 
-function keyHint(settings: Settings): string {
-  return settings.apiKey
-    ? `Ein API-Key ist gespeichert (endet auf …${settings.apiKey.slice(-4)}). Zum Ersetzen neuen Key eingeben, leer lassen zum Beibehalten.`
-    : "Noch kein API-Key gespeichert. Er bleibt lokal in diesem Chrome-Profil und geht nur an den API-Host.";
+const PROVIDER_HINTS: Record<ProviderId, string> = {
+  openai: "API-Key unter platform.openai.com/api-keys erstellen.",
+  local:
+    "Ein OpenAI-kompatibler Whisper-Server auf diesem Rechner, etwa Speaches. Audio verlässt den Rechner nicht. Port bei Bedarf in der Base URL anpassen.",
+  custom: "Jeder Dienst mit OpenAI-kompatiblem Endpunkt /audio/transcriptions, etwa Groq.",
+};
+
+/** A key belongs to the host it was saved for and is never sent to another one. */
+function sameHost(a: string, b: string): boolean {
+  return validateBaseUrl(a).ok && validateBaseUrl(b).ok && apiHost(a) === apiHost(b);
+}
+
+/** The stored key, if it may be used with the Base URL currently in the form. */
+function reusableKey(): string {
+  return sameHost(baseUrlInput.value, saved.baseUrl) ? saved.apiKey : "";
+}
+
+function updateKeyUi(): void {
+  const optional = !requiresApiKey(baseUrlInput.value);
+  const stored = reusableKey();
+  apiKeyLabel.textContent = optional ? "API-Key (optional)" : "API-Key";
+  apiKeyInput.placeholder = stored ? "•••••••• gespeichert" : optional ? "Leer lassen, wenn der Server keinen Key verlangt" : "sk-…";
+  if (stored) {
+    keyState.textContent = `Ein API-Key ist gespeichert (endet auf …${stored.slice(-4)}). Zum Ersetzen neuen Key eingeben, leer lassen zum Beibehalten.`;
+  } else if (saved.apiKey && validateBaseUrl(saved.baseUrl).ok) {
+    keyState.textContent = `Der gespeicherte Key gehört zu ${apiHost(saved.baseUrl)} und wird für diesen Dienst nicht verwendet.`;
+  } else if (optional) {
+    keyState.textContent = "Lokale Server brauchen meist keinen Key. Nur eintragen, wenn der Server einen verlangt.";
+  } else {
+    keyState.textContent = "Noch kein API-Key gespeichert. Er bleibt lokal in diesem Chrome-Profil und geht nur an den API-Host.";
+  }
+}
+
+function updateProviderUi(): void {
+  const id = providerSelect.value as ProviderId;
+  providerHint.textContent = PROVIDER_HINTS[id];
+  const preset = presetById(id);
+  modelSuggestions.replaceChildren(
+    ...(preset?.models ?? []).map((model) => Object.assign(document.createElement("option"), { value: model })),
+  );
+  const examples = preset?.models.slice(0, 2) ?? ["whisper-1", "whisper-large-v3"];
+  modelHint.replaceChildren(
+    preset ? "Zum Beispiel " : "Hängt vom Anbieter ab, etwa ",
+    Object.assign(document.createElement("code"), { textContent: examples[0] }),
+    " oder ",
+    Object.assign(document.createElement("code"), { textContent: examples[1] }),
+    ".",
+  );
+  updateKeyUi();
+}
+
+/** Fills Base URL and, unless the user typed their own, the model for a preset. */
+function applyProvider(id: ProviderId): void {
+  const preset = presetById(id);
+  const presetModels = PROVIDER_PRESETS.flatMap((p) => p.models);
+  const modelIsPresetDefault = !modelInput.value.trim() || presetModels.includes(modelInput.value.trim());
+  if (preset) {
+    baseUrlInput.value = preset.baseUrl;
+    if (modelIsPresetDefault) modelInput.value = preset.defaultModel;
+  } else {
+    if (providerFor(baseUrlInput.value) !== "custom") baseUrlInput.value = "";
+    if (modelIsPresetDefault) modelInput.value = "";
+    baseUrlInput.focus();
+  }
+  showBaseUrlError(null);
 }
 
 function fill(settings: Settings): void {
   baseUrlInput.value = settings.baseUrl;
+  providerSelect.value = providerFor(settings.baseUrl);
   apiKeyInput.value = "";
-  apiKeyInput.placeholder = settings.apiKey ? "•••••••• gespeichert" : "sk-…";
-  keyState.textContent = keyHint(settings);
   deleteKeyButton.disabled = !settings.apiKey;
   modelInput.value = settings.model;
   uploadFormat.value = settings.uploadFormat;
   maxFileSizeMb.value = String(settings.maxFileSizeMb);
   timeoutSec.value = String(settings.timeoutSec);
+  updateProviderUi();
 }
 
 function readForm(): Settings {
   return {
     baseUrl: baseUrlInput.value.trim(),
-    apiKey: apiKeyInput.value.trim() || saved.apiKey,
+    apiKey: apiKeyInput.value.trim() || reusableKey(),
     model: modelInput.value.trim(),
     uploadFormat: uploadFormat.value === "wav" ? "wav" : "original",
     maxFileSizeMb: Number(maxFileSizeMb.value),
@@ -90,6 +163,7 @@ async function refreshHostInfo(): Promise<void> {
   }
   hostInfo.hidden = false;
   hostName.textContent = apiHost(baseUrlInput.value);
+  hostNote.textContent = isLocalBaseUrl(baseUrlInput.value) ? " auf diesem Rechner" : "";
   const granted = await chrome.permissions.contains({ origins: [hostPermissionPattern(baseUrlInput.value)] });
   permissionState.textContent = granted
     ? "Chrome hat den Zugriff auf diesen Host freigegeben."
@@ -122,7 +196,7 @@ form.addEventListener("submit", async (event) => {
     return;
   }
   showBaseUrlError(null);
-  if (!next.apiKey) {
+  if (!next.apiKey && requiresApiKey(next.baseUrl)) {
     setStatus("Bitte einen API-Key eingeben.", "error");
     apiKeyInput.focus();
     return;
@@ -217,6 +291,13 @@ testButton.addEventListener("click", async () => {
 
 baseUrlInput.addEventListener("input", () => {
   showBaseUrlError(null);
+  providerSelect.value = providerFor(baseUrlInput.value);
+  updateProviderUi();
+  void refreshHostInfo();
+});
+providerSelect.addEventListener("change", () => {
+  applyProvider(providerSelect.value as ProviderId);
+  updateProviderUi();
   void refreshHostInfo();
 });
 chrome.permissions.onAdded.addListener(() => void refreshHostInfo());
@@ -225,13 +306,19 @@ chrome.permissions.onRemoved.addListener(() => void refreshHostInfo());
 async function init(): Promise<void> {
   saved = await loadSettings();
   fill(saved);
+  if (!saved.baseUrl) {
+    // First run: start with OpenAI, the most common choice; nothing is saved yet.
+    providerSelect.value = "openai";
+    applyProvider("openai");
+    updateProviderUi();
+  }
   await refreshHostInfo();
   if (location.hash === "#permission") {
     hostInfo.classList.add("highlight");
     hostInfo.scrollIntoView({ block: "center" });
     if (!grantButton.hidden) grantButton.focus();
   } else if (!saved.baseUrl) {
-    baseUrlInput.focus();
+    providerSelect.focus();
   }
 }
 
