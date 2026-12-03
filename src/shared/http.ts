@@ -4,6 +4,7 @@
  * the same way.
  */
 import { TranscriptionError } from "./errors";
+import { t } from "./i18n";
 import { apiHost, isLocalBaseUrl } from "./settings";
 
 export interface ServiceRequest {
@@ -54,7 +55,7 @@ export async function postToService(request: ServiceRequest): Promise<ServiceRes
         code: "NETWORK",
         // A refused connection to localhost almost always means the server is not running.
         detail: isLocalBaseUrl(request.baseUrl)
-          ? `Unter ${apiHost(request.baseUrl)} antwortet kein Server. Läuft der lokale Server?`
+          ? t("detail.localServerDown", { host: apiHost(request.baseUrl) })
           : error instanceof Error
             ? error.message
             : String(error),

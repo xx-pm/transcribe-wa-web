@@ -1,11 +1,11 @@
 # CLAUDE.md
 
-Chrome extension (MV3, TypeScript, Bun) that transcribes WhatsApp Web voice messages via a user-configured OpenAI-compatible Whisper API. User-facing text is German.
+Chrome extension (MV3, TypeScript, Bun) that transcribes WhatsApp Web voice messages via a user-configured OpenAI-compatible Whisper API. User-facing text is German and English (browser language: `de*` → German, else English).
 
 ## Commands
 
 - `bun run build`: bundle `src/` into `dist/` (load `dist/` unpacked in Chrome)
-- `bun run typecheck`, `bun run test` (unit), `bun run test:e2e` (Playwright, needs ffmpeg + openssl; `CHROMIUM_PATH` optional)
+- `bun run typecheck`, `bun run test` (unit), `bun run test:e2e` (Playwright, needs ffmpeg + openssl; `CHROMIUM_PATH` optional, `E2E_LANG=en|de` forces the UI language)
 - `bun run icons`: regenerate PNG icons
 
 ## Architecture rules
@@ -20,6 +20,8 @@ Chrome extension (MV3, TypeScript, Bun) that transcribes WhatsApp Web voice mess
 - Render provider/transcript text only via `textContent`. Do not log audio, transcripts or message ids (they contain phone numbers).
 - Content scripts are bundled as IIFE (classic scripts); the service worker is ESM.
 - Errors cross contexts as plain `ErrorInfo`; user text + action come from `describeError()` in `shared/errors.ts`.
+- Every user-facing string goes through `t()` in `shared/i18n.ts`, in both `de` and `en` (the typecheck enforces complete `en`). Static page markup uses `data-i18n` attributes. Manifest strings live in `static/_locales/`. German UI addresses the user formally ("Sie"). Console logs are English and never contain personal data.
+- Options page and popup follow the PM brand (`static/pages.css`): white paper, ink, a yellow band, the fine grid only where no text sits, black pill for the one primary action. Fonts are bundled from `@fontsource` by `scripts/build.ts`, never loaded remotely. The in-WhatsApp UI keeps WhatsApp's own look.
 
 ## Not verifiable in CI
 

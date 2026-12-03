@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { setLanguage } from "../../src/shared/i18n";
 import {
   base64ToBytes,
   bytesToBase64,
@@ -20,6 +21,9 @@ import {
   transcriptionEndpoint,
   validateBaseUrl,
 } from "../../src/shared/settings";
+
+// Expectations below use the German texts.
+setLanguage("de");
 
 describe("settings", () => {
   test("joins endpoint with and without trailing slashes", () => {

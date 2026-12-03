@@ -112,7 +112,7 @@ function classifyLater(messageId: string): void {
       const kinds = batch.map((id) => result[id]?.kind ?? "unknown");
       // Counts only; ids would contain personal data.
       console.info(
-        `[WVT] ${batch.length} Nachrichten geprüft: ${kinds.filter((k) => k === "voice").length} Sprachnachricht(en), ${kinds.filter((k) => k === "unknown").length} nicht im Nachrichtenspeicher gefunden`,
+        `[WVT] ${batch.length} messages checked: ${kinds.filter((k) => k === "voice").length} voice, ${kinds.filter((k) => k === "unknown").length} not in the message store`,
       );
       const now = Date.now();
       for (const id of batch) {

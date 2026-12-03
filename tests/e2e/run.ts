@@ -4,13 +4,16 @@
  * OpenAI-compatible transcription API over HTTPS on localhost.
  *
  * Requires: `bun run build`, ffmpeg (test audio), openssl (test certificate).
- * Run: `bun run test:e2e`
+ * Run: `bun run test:e2e`. The UI language follows the browser; E2E_LANG=en
+ * or E2E_LANG=de forces one (on macOS through the test browser's
+ * AppleLanguages default, removed again on exit).
  */
 import { createHash } from "node:crypto";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type BrowserContext, type Page, chromium } from "playwright";
+import { type Language, language, setLanguage, t } from "../../src/shared/i18n";
 
 const root = join(import.meta.dir, "../..");
 const work = await mkdtemp(join(tmpdir(), "wvt-e2e-"));
@@ -104,6 +107,17 @@ const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
 manifest.host_permissions = ["https://localhost/*", "http://localhost/*"]; // avoids the permission prompt in tests
 await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
 
+// ---------- UI language ----------
+const forcedLanguage = process.env.E2E_LANG as Language | undefined;
+// Chromium ignores --lang on macOS and reads AppleLanguages instead.
+const BROWSER_DOMAINS = ["org.chromium.Chromium", "com.google.chrome.for.testing"];
+if (forcedLanguage && process.platform === "darwin") {
+  for (const domain of BROWSER_DOMAINS) await sh(["defaults", "write", domain, "AppleLanguages", "-array", forcedLanguage]);
+  process.on("exit", () => {
+    for (const domain of BROWSER_DOMAINS) Bun.spawnSync(["defaults", "delete", domain, "AppleLanguages"]);
+  });
+}
+
 const context: BrowserContext = await chromium.launchPersistentContext(join(work, "profile"), {
   // Optional: reuse an existing Chromium build instead of Playwright's download.
   ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: "chromium" }),
@@ -113,6 +127,7 @@ const context: BrowserContext = await chromium.launchPersistentContext(join(work
     `--disable-extensions-except=${extensionDir}`,
     `--load-extension=${extensionDir}`,
     "--ignore-certificate-errors",
+    ...(forcedLanguage ? [`--lang=${forcedLanguage}`] : []),
   ],
 });
 await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: WA });
@@ -134,6 +149,11 @@ await context.route(`${WA}/**`, async (route) => {
 let [worker] = context.serviceWorkers();
 worker ??= await context.waitForEvent("serviceworker");
 const extensionId = new URL(worker.url()).host;
+// Expected texts come from the same dictionary as the extension, in the browser's language.
+const uiLanguage = await worker.evaluate(() => chrome.i18n.getUILanguage());
+setLanguage(uiLanguage.toLowerCase().startsWith("de") ? "de" : "en");
+if (forcedLanguage && language() !== forcedLanguage) throw new Error(`Browser language is ${uiLanguage}, not ${forcedLanguage}`);
+console.log(`UI-Sprache: ${language()} (Browser: ${uiLanguage})`);
 if (process.env.DEBUG) {
   worker.on("console", (m) => console.log(`    [sw] ${m.text()}`));
   context.on("page", (p) => p.on("console", (m) => console.log(`    [page] ${m.text()}`)));
@@ -194,8 +214,8 @@ const page = await context.newPage();
 await page.goto(`${WA}/`);
 
 await check("Button erscheint nur bei Sprachnachrichten", async () => {
-  await ui(page, "AAAA1").getByRole("button", { name: "Transkribieren" }).waitFor(T);
-  await ui(page, "BBBB2").getByRole("button", { name: "Transkribieren" }).waitFor(T);
+  await ui(page, "AAAA1").getByRole("button", { name: t("transcribe") }).waitFor(T);
+  await ui(page, "BBBB2").getByRole("button", { name: t("transcribe") }).waitFor(T);
   assertEqual(await ui(page, "TEXT3").count(), 0, "UI bei Textnachricht");
 });
 
@@ -210,24 +230,24 @@ await check("Button sitzt bündig unter der Sprechblase", async () => {
 });
 
 await check("Zwei Sprachnachrichten einzeln transkribieren, Text an richtiger Nachricht", async () => {
-  await ui(page, "AAAA1").getByRole("button", { name: "Transkribieren" }).click();
+  await ui(page, "AAAA1").getByRole("button", { name: t("transcribe") }).click();
   await ui(page, "AAAA1").getByText("Transkript a", { exact: true }).waitFor(T);
   assertEqual(await ui(page, "BBBB2").getByText("Transkript a").count(), 0, "A-Text bei B");
-  await ui(page, "BBBB2").getByRole("button", { name: "Transkribieren" }).click();
+  await ui(page, "BBBB2").getByRole("button", { name: t("transcribe") }).click();
   await ui(page, "BBBB2").getByText("Transkript b", { exact: true }).waitFor(T);
   assertEqual(await ui(page, "AAAA1").getByText("Transkript a", { exact: true }).count(), 1, "A bleibt");
   assertEqual([count("a"), count("b")], [1, 1], "Uploads a/b");
 });
 
 await check("Kopieren übernimmt den Text der jeweiligen Nachricht", async () => {
-  await ui(page, "BBBB2").getByRole("button", { name: "Kopieren" }).click();
-  await ui(page, "BBBB2").getByRole("button", { name: "Kopiert" }).waitFor(T);
+  await ui(page, "BBBB2").getByRole("button", { name: t("copy") }).click();
+  await ui(page, "BBBB2").getByRole("button", { name: t("copied") }).waitFor(T);
   assertEqual(await page.evaluate(() => navigator.clipboard.readText()), "Transkript b", "Zwischenablage");
 });
 
 await check("Zusammenfassen: transkribiert, fasst zusammen und rendert Markdown sicher", async () => {
   const view = ui(page, "SUMM9");
-  await view.getByRole("button", { name: "Zusammenfassen" }).click();
+  await view.getByRole("button", { name: t("summarize") }).click();
   await view.getByText("Treffen", { exact: true }).waitFor(T);
   const rendered = await view.evaluate((host) => {
     const root = host.shadowRoot!;
@@ -244,7 +264,7 @@ await check("Zusammenfassen: transkribiert, fasst zusammen und rendert Markdown 
     strong: "Treffen",
     items: ["Brot kaufen", "<img src=x onerror=alert(1)>"],
     images: 0,
-    label: "Zusammenfassung",
+    label: t("summary"),
   }, "Gerenderte Zusammenfassung");
   assertEqual([count("summ"), chatCalls.filter((c) => c === "Transkript summ").length], [1, 1], "Upload + Chat");
 });
@@ -253,15 +273,15 @@ await check("Transkript lässt sich unter der Zusammenfassung einblenden", async
   const view = ui(page, "SUMM9");
   const transcript = view.getByText("Transkript summ", { exact: true });
   assertEqual(await transcript.isVisible(), false, "anfangs ausgeblendet");
-  await view.getByRole("button", { name: "Transkript", exact: true }).click();
+  await view.getByRole("button", { name: t("transcript"), exact: true }).click();
   await transcript.waitFor({ state: "visible", ...T });
-  await view.getByRole("button", { name: "Kopieren" }).click();
+  await view.getByRole("button", { name: t("copy") }).click();
   assertEqual(await page.evaluate(() => navigator.clipboard.readText()), SUMMARY_MD.trim(), "Kopiert die Zusammenfassung");
 });
 
 await check("Zusammenfassen nach dem Transkript lädt kein Audio erneut", async () => {
   const view = ui(page, "AAAA1");
-  await view.getByRole("button", { name: "Zusammenfassen" }).click();
+  await view.getByRole("button", { name: t("summarize") }).click();
   await view.getByText("Treffen", { exact: true }).waitFor(T);
   assertEqual([count("a"), chatCalls.filter((c) => c === "Transkript a").length], [1, 1], "Uploads/Chat für a");
 });
@@ -269,12 +289,12 @@ await check("Zusammenfassen nach dem Transkript lädt kein Audio erneut", async 
 await check("Fehlendes Modell für Zusammenfassungen, Transkript bleibt", async () => {
   await setSettings({ summaryModel: "" });
   const view = ui(page, "BBBB2");
-  await view.getByRole("button", { name: "Zusammenfassen" }).click();
-  await view.getByText("Für Zusammenfassungen ist noch kein Modell eingestellt.").waitFor(T);
+  await view.getByRole("button", { name: t("summarize") }).click();
+  await view.getByText(t("error.summaryNotConfigured")).waitFor(T);
   await view.getByText("Transkript b", { exact: true }).waitFor(T);
-  await view.getByRole("button", { name: "Einstellungen öffnen" }).waitFor(T);
+  await view.getByRole("button", { name: t("openSettings") }).waitFor(T);
   await setSettings();
-  await view.getByRole("button", { name: "Erneut versuchen" }).click();
+  await view.getByRole("button", { name: t("retry") }).click();
   await view.getByText("Treffen", { exact: true }).waitFor(T);
   assertEqual(count("b"), 1, "Uploads b");
 });
@@ -283,12 +303,12 @@ const shots = process.env.SCREENSHOTS;
 if (shots) await page.screenshot({ path: join(shots, "whatsapp-done.png"), fullPage: true });
 
 await check("Doppelklick und Chatwechsel während der Verarbeitung", async () => {
-  const button = ui(page, "SLOW4").getByRole("button", { name: "Transkribieren" });
+  const button = ui(page, "SLOW4").getByRole("button", { name: t("transcribe") });
   await button.waitFor(T);
   await button.dblclick();
-  await ui(page, "SLOW4").getByText("Wird transkribiert …").waitFor(T);
+  await ui(page, "SLOW4").getByText(t("transcribing")).waitFor(T);
   await page.click("#chat2");
-  await ui(page, "CCCC8").getByRole("button", { name: "Transkribieren" }).waitFor(T);
+  await ui(page, "CCCC8").getByRole("button", { name: t("transcribe") }).waitFor(T);
   await page.waitForTimeout(3000); // slow upload finishes while chat 2 is open
   assertEqual(await page.locator("#main").getByText("Transkript slow").count(), 0, "Ergebnis in falschem Chat");
   await page.click("#chat1"); // re-rendered rows = reloaded messages
@@ -298,52 +318,52 @@ await check("Doppelklick und Chatwechsel während der Verarbeitung", async () =>
 });
 
 await check("Nicht abrufbare Audiodatei wird angezeigt", async () => {
-  await ui(page, "GONE5").getByRole("button", { name: "Transkribieren" }).click();
-  await ui(page, "GONE5").getByText(/ließ sich nicht eindeutig abrufen/).waitFor(T);
-  await ui(page, "GONE5").getByRole("button", { name: "Datei manuell transkribieren" }).waitFor(T);
+  await ui(page, "GONE5").getByRole("button", { name: t("transcribe") }).click();
+  await ui(page, "GONE5").getByText(t("error.audioUnavailable")).waitFor(T);
+  await ui(page, "GONE5").getByRole("button", { name: t("action.manualFallback") }).waitFor(T);
 });
 
 await check("Rate-Limit liefert verständliche Meldung", async () => {
-  await ui(page, "RATE7").getByRole("button", { name: "Transkribieren" }).click();
-  await ui(page, "RATE7").getByText(/Rate-Limit des Dienstes erreicht\. Bitte in etwa 30 s/).waitFor(T);
-  await ui(page, "RATE7").getByRole("button", { name: "Erneut versuchen" }).waitFor(T);
+  await ui(page, "RATE7").getByRole("button", { name: t("transcribe") }).click();
+  await ui(page, "RATE7").getByText(t("error.rateLimitedFor", { seconds: 30 })).waitFor(T);
+  await ui(page, "RATE7").getByRole("button", { name: t("retry") }).waitFor(T);
 });
 
 await check("Nicht unterstütztes Format → „Als WAV senden“", async () => {
   serverMode.rejectOgg = true;
   await page.click("#chat2");
-  await ui(page, "CCCC8").getByRole("button", { name: "Transkribieren" }).click();
-  await ui(page, "CCCC8").getByText(/unterstützt das Audioformat Ogg\/Opus nicht/).waitFor(T);
-  await ui(page, "CCCC8").getByRole("button", { name: "Als WAV senden" }).click();
+  await ui(page, "CCCC8").getByRole("button", { name: t("transcribe") }).click();
+  await ui(page, "CCCC8").getByText(t("error.unsupportedFormat")).waitFor(T);
+  await ui(page, "CCCC8").getByRole("button", { name: t("action.sendAsWav") }).click();
   await ui(page, "CCCC8").getByText("WAV-Transkript", { exact: true }).waitFor(T);
   serverMode.rejectOgg = false;
   await page.click("#chat1");
 });
 
 await check("Zeitüberschreitung (Zeitlimit 10 s)", async () => {
-  await ui(page, "HANG6").getByRole("button", { name: "Transkribieren" }).click();
-  await ui(page, "HANG6").getByText("Der Dienst hat nicht rechtzeitig geantwortet.").waitFor({ timeout: 15_000 });
+  await ui(page, "HANG6").getByRole("button", { name: t("transcribe") }).click();
+  await ui(page, "HANG6").getByText(t("error.timeout")).waitFor({ timeout: 15_000 });
 });
 
 await check("Ungültiger API-Key", async () => {
   await setSettings({ apiKey: "sk-bad" });
   await page.reload();
-  await ui(page, "AAAA1").getByRole("button", { name: "Transkribieren" }).click();
-  await ui(page, "AAAA1").getByText("Der Dienst hat den API-Key abgelehnt.").waitFor(T);
-  await ui(page, "AAAA1").getByRole("button", { name: "API-Key prüfen" }).waitFor(T);
+  await ui(page, "AAAA1").getByRole("button", { name: t("transcribe") }).click();
+  await ui(page, "AAAA1").getByText(t("error.invalidApiKey")).waitFor(T);
+  await ui(page, "AAAA1").getByRole("button", { name: t("action.checkApiKey") }).waitFor(T);
 });
 
 await check("Fehlende Browserfreigabe für den API-Host", async () => {
   await setSettings({ baseUrl: `https://127.0.0.1:${server.port}/v1` });
-  await ui(page, "AAAA1").getByRole("button", { name: "Erneut versuchen" }).click();
-  await ui(page, "AAAA1").getByText(/noch nicht freigegeben/).waitFor(T);
-  await ui(page, "AAAA1").getByRole("button", { name: "Zugriff freigeben" }).waitFor(T);
+  await ui(page, "AAAA1").getByRole("button", { name: t("retry") }).click();
+  await ui(page, "AAAA1").getByText(t("error.permissionMissing", { host: `127.0.0.1:${server.port}` })).waitFor(T);
+  await ui(page, "AAAA1").getByRole("button", { name: t("action.grantAccess") }).waitFor(T);
 });
 
 await check("Fehlende Konfiguration", async () => {
   await setSettings({ model: "" });
-  await ui(page, "AAAA1").getByRole("button", { name: "Erneut versuchen" }).click();
-  await ui(page, "AAAA1").getByText(/Bitte zuerst den Transkriptionsdienst/).waitFor(T);
+  await ui(page, "AAAA1").getByRole("button", { name: t("retry") }).click();
+  await ui(page, "AAAA1").getByText(t("error.notConfigured")).waitFor(T);
 });
 
 if (shots) await page.screenshot({ path: join(shots, "whatsapp-errors.png"), fullPage: true });
@@ -354,16 +374,16 @@ const popup = await context.newPage();
 await popup.goto(`chrome-extension://${extensionId}/popup.html?view=tab`);
 
 await check("Audiodatei auswählen und transkribieren", async () => {
-  await popup.getByText(`Audio wird gesendet an localhost:${server.port}.`).waitFor(T);
+  await popup.getByText(t("popup.sendingTo", { host: `localhost:${server.port}` })).waitFor(T);
   await popup.setInputFiles("#file", join(work, "b.ogg"));
-  await popup.getByRole("button", { name: "Transkribieren", exact: true }).click();
+  await popup.getByRole("button", { name: t("transcribe"), exact: true }).click();
   await popup.getByText("Transkript b", { exact: true }).waitFor(T);
 });
 
 await check("Rückfallweg: Zusammenfassen nach dem Transkript", async () => {
-  await popup.getByRole("button", { name: "Zusammenfassen" }).last().click();
+  await popup.getByRole("button", { name: t("summarize") }).last().click();
   await popup.locator("#summary").getByText("Treffen", { exact: true }).waitFor(T);
-  assertEqual(await popup.locator("#resultLabel").textContent(), "Zusammenfassung", "Label");
+  assertEqual(await popup.locator("#resultLabel").textContent(), t("summary"), "Label");
   assertEqual(await popup.locator("#transcript").isVisible(), false, "Transkript eingeklappt");
   assertEqual(count("b"), 2, "kein weiterer Upload für die Zusammenfassung");
 });
@@ -371,9 +391,9 @@ await check("Rückfallweg: Zusammenfassen nach dem Transkript", async () => {
 await check("Lokaler Server über http ohne API-Key", async () => {
   await setSettings({ baseUrl: `http://localhost:${localServer.port}/v1`, apiKey: "", model: "local-whisper" });
   await popup.reload();
-  await popup.getByText(`Audio wird gesendet an localhost:${localServer.port}.`).waitFor(T);
+  await popup.getByText(t("popup.sendingTo", { host: `localhost:${localServer.port}` })).waitFor(T);
   await popup.setInputFiles("#file", join(work, "b.ogg"));
-  await popup.getByRole("button", { name: "Transkribieren", exact: true }).click();
+  await popup.getByRole("button", { name: t("transcribe"), exact: true }).click();
   await popup.getByText("Lokales Transkript", { exact: true }).waitFor(T);
   assertEqual(localAuth, [null], "Authorization-Header an den lokalen Server");
 });
@@ -382,8 +402,8 @@ await check("Lokaler Server nicht erreichbar", async () => {
   await setSettings({ baseUrl: "http://localhost:1/v1", apiKey: "", model: "local-whisper" });
   await popup.reload();
   await popup.setInputFiles("#file", join(work, "b.ogg"));
-  await popup.getByRole("button", { name: "Transkribieren", exact: true }).click();
-  await popup.getByText(/Läuft der lokale Server\?/).waitFor(T);
+  await popup.getByRole("button", { name: t("transcribe"), exact: true }).click();
+  await popup.getByText(t("detail.localServerDown", { host: "localhost:1" })).waitFor(T);
 });
 
 if (shots) await popup.screenshot({ path: join(shots, "fallback.png"), fullPage: true });
@@ -392,6 +412,20 @@ await setSettings();
 console.log("Einstellungen");
 const options = await context.newPage();
 await options.goto(`chrome-extension://${extensionId}/options.html`);
+
+await check("Seiten sind vollständig übersetzt", async () => {
+  for (const target of [options, popup]) {
+    const result = await target.evaluate(() => ({
+      lang: document.documentElement.lang,
+      empty: Array.from(document.querySelectorAll<HTMLElement>("[data-i18n]"))
+        .filter((el) => !el.textContent?.trim() || el.textContent.includes("{"))
+        .map((el) => el.dataset.i18n),
+    }));
+    assertEqual(result, { lang: language(), empty: [] }, `Übersetzung ${target.url()}`);
+  }
+  assertEqual(await options.locator("h1").textContent(), t("appName"), "Überschrift");
+  assertEqual(await options.title(), t("options.title"), "Seitentitel");
+});
 
 await check("Content Script kann den API-Key nicht lesen", async () => {
   // A content script shares the page origin: neither storage.local nor the page's IndexedDB holds the key.
@@ -404,20 +438,20 @@ await check("Content Script kann den API-Key nicht lesen", async () => {
 
 await check("Zeigt Ziel-Host und Freigabestatus", async () => {
   await options.locator("#hostName").getByText(`localhost:${server.port}`).waitFor(T);
-  await options.getByText("Chrome hat den Zugriff auf diesen Host freigegeben.").waitFor(T);
+  await options.getByText(t("options.permissionGranted")).waitFor(T);
   assertEqual(await options.locator("#apiKey").inputValue(), "", "API-Key wird nicht im Feld angezeigt");
 });
 
 await check("Speichern mit Freigabe des API-Hosts", async () => {
   await options.fill("#model", "whisper-test");
-  await options.getByRole("button", { name: "Speichern" }).click();
-  await options.getByText(`Gespeichert. Audiodateien werden an localhost:${server.port} gesendet.`).waitFor(T);
+  await options.getByRole("button", { name: t("options.save") }).click();
+  await options.getByText(t("options.saved", { host: `localhost:${server.port}` })).waitFor(T);
 });
 
 await check("Speichern validiert https", async () => {
   await options.fill("#baseUrl", "http://insecure.example.com/v1");
-  await options.getByRole("button", { name: "Speichern" }).click();
-  await options.getByText("Die Base URL muss mit https:// beginnen (http:// nur für localhost).").waitFor(T);
+  await options.getByRole("button", { name: t("options.save") }).click();
+  await options.getByText(t("url.https")).waitFor(T);
 });
 
 await check("Dienst-Auswahl füllt Base URL und Modell", async () => {
@@ -428,14 +462,14 @@ await check("Dienst-Auswahl füllt Base URL und Modell", async () => {
   assertEqual(await options.locator("#baseUrl").inputValue(), "", "eigene URL startet leer");
   await options.selectOption("#provider", "local");
   assertEqual(await options.locator("#baseUrl").inputValue(), "http://localhost:8000/v1", "Base URL lokal");
-  assertEqual(await options.locator("#apiKeyLabel").textContent(), "API-Key (optional)", "Key-Feld optional");
-  await options.getByText("localhost:8000 auf diesem Rechner").waitFor(T);
+  assertEqual(await options.locator("#apiKeyLabel").textContent(), t("options.apiKeyOptional"), "Key-Feld optional");
+  await options.getByText(`localhost:8000${t("options.hostLocalNote")}`).waitFor(T);
   // The test key belongs to the https mock host and must not travel to localhost.
-  await options.getByText(`Der gespeicherte Key gehört zu localhost:${server.port}`, { exact: false }).waitFor(T);
+  await options.getByText(t("options.keyOtherHost", { host: `localhost:${server.port}` })).waitFor(T);
   await options.selectOption("#provider", "openai");
   assertEqual(await options.locator("#baseUrl").inputValue(), "https://api.openai.com/v1", "Base URL OpenAI");
   assertEqual(await options.locator("#model").inputValue(), "whisper-test", "eigenes Modell bleibt");
-  assertEqual(await options.locator("#apiKeyLabel").textContent(), "API-Key", "Key-Feld Pflicht");
+  assertEqual(await options.locator("#apiKeyLabel").textContent(), t("options.apiKey"), "Key-Feld Pflicht");
   await options.fill("#baseUrl", "http://127.0.0.1:9000/v1");
   assertEqual(await options.locator("#provider").inputValue(), "local", "Eingabe wählt lokalen Server");
 });
@@ -444,18 +478,18 @@ await check("Lokalen Server ohne API-Key speichern", async () => {
   await options.fill("#baseUrl", `http://localhost:${localServer.port}/v1`);
   await options.fill("#model", "local-whisper");
   await options.fill("#summaryModel", ""); // the local stand-in transcribes only
-  await options.getByRole("button", { name: "Speichern" }).click();
-  await options.getByText(`Gespeichert. Audiodateien werden an localhost:${localServer.port} gesendet.`).waitFor(T);
-  await options.getByRole("button", { name: "Verbindung testen" }).click();
-  await options.getByText("Verbindung funktioniert. Für Zusammenfassungen ist kein Modell eingestellt.").waitFor(T);
+  await options.getByRole("button", { name: t("options.save") }).click();
+  await options.getByText(t("options.saved", { host: `localhost:${localServer.port}` })).waitFor(T);
+  await options.getByRole("button", { name: t("options.test") }).click();
+  await options.getByText(t("options.testOkNoSummary")).waitFor(T);
   await setSettings();
 });
 
 await check("Verbindung testen prüft auch die Zusammenfassung", async () => {
   await options.reload();
   assertEqual(await options.locator("#summaryModel").inputValue(), "summary-test", "Modell im Formular");
-  await options.getByRole("button", { name: "Verbindung testen" }).click();
-  await options.getByText("Verbindung funktioniert, für Transkription und Zusammenfassung.").waitFor(T);
+  await options.getByRole("button", { name: t("options.test") }).click();
+  await options.getByText(t("options.testOk")).waitFor(T);
 });
 
 if (shots) await options.screenshot({ path: join(shots, "options.png"), fullPage: true });

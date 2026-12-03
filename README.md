@@ -1,170 +1,178 @@
-# Sprachnachrichten transkribieren für WhatsApp Web
+# Voice message transcriber for WhatsApp Web
 
-<img src="docs/banner.png" alt="Sprachnachrichten lesen statt anhören: Chrome-Erweiterung für WhatsApp Web" width="100%">
+**English** · [Deutsch](README.de.md)
 
-Chrome-Erweiterung (Manifest V3). Sie transkribiert Sprachnachrichten in WhatsApp Web mit einem Klick, über Ihren eigenen API-Key bei OpenAI, einen anderen OpenAI-kompatiblen Whisper-Dienst oder ein lokales Whisper-Modell auf Ihrem Rechner. Der Text erscheint direkt unter der Nachricht, auf Wunsch als strukturierte Zusammenfassung.
+<img src="docs/banner.png" alt="Read voice messages instead of listening: a Chrome extension for WhatsApp Web" width="100%">
 
-- **Ein Klick pro Nachricht:** Nur die ausgewählte Sprachnachricht wird gesendet, und das ohne Abspielen.
-- **Eigener Dienst:** OpenAI, ein lokaler Whisper-Server (localhost, ohne API-Key) oder eine eigene URL. Es gibt keinen Server der Erweiterung dazwischen.
-- **Zusammenfassen:** Ein zweiter Button fasst die Nachricht in ein, zwei Sätzen zusammen und listet Punkte, Aufgaben und Termine auf. Das läuft über denselben Dienst (`/chat/completions`).
-- **Gesprochene Sprache bleibt:** Die Sprache wird automatisch erkannt, es wird nicht übersetzt.
-- **Rückfallweg:** Gespeicherte Audiodateien lassen sich über das Erweiterungssymbol transkribieren.
+A Chrome extension (Manifest V3) that transcribes voice messages in WhatsApp Web with one click. It uses your own API key with OpenAI, another OpenAI-compatible Whisper service, or a local Whisper model on your computer. The text appears right under the message, or as a structured summary if you prefer.
 
-> Inoffizielles Projekt, nicht mit WhatsApp oder Meta verbunden. Die Erweiterung nutzt interne Schnittstellen von WhatsApp Web. Ein WhatsApp-Update kann sie jederzeit brechen. Wie man das prüft und behebt, steht unter [Fehlersuche](#fehlersuche-audiozugriff-in-whatsapp-web-prüfen).
+- **One click per message:** only the voice message you pick is sent, and it is never played.
+- **Your own service:** OpenAI, a local Whisper server (localhost, no API key) or any custom URL. There is no extension server in between.
+- **Summarize:** a second button sums the message up in one or two sentences and lists points, tasks and dates. It uses the same service (`/chat/completions`).
+- **Spoken language stays:** the language is detected automatically, nothing is translated.
+- **Fallback:** saved audio files can be transcribed from the extension icon.
+- **English and German:** the interface follows the browser language. German for `de-*`, English for everything else.
+
+> Unofficial project, not affiliated with WhatsApp or Meta. The extension relies on internal interfaces of WhatsApp Web, so any WhatsApp update can break it. [Troubleshooting](#troubleshooting-audio-access-in-whatsapp-web) explains how to check and fix that.
 
 ## Installation
 
-Voraussetzungen: Chrome ab Version 116 und [Bun](https://bun.sh).
+Requirements: Chrome 116 or later and [Bun](https://bun.sh).
 
 ```bash
 bun install
 bun run build
 ```
 
-1. In Chrome `chrome://extensions` öffnen und oben rechts den **Entwicklermodus** einschalten.
-2. **Entpackte Erweiterung laden** wählen und den Ordner `dist/` auswählen.
-3. Nach der Installation öffnen sich die Einstellungen automatisch. Später erreichen Sie sie über das Erweiterungssymbol → **Einstellungen**.
+1. Open `chrome://extensions` in Chrome and turn on **Developer mode** in the top right corner.
+2. Choose **Load unpacked** and select the `dist/` folder.
+3. The settings open automatically after installation. Later you reach them from the extension icon → **Settings**.
 
-Für den Chrome Web Store: `bun run package` baut die Erweiterung und packt sie als `transcribe-wa-web-<version>.zip`.
+For the Chrome Web Store: `bun run package` builds the extension and packs it as `transcribe-wa-web-<version>.zip`.
 
-Nach einer Codeänderung: `bun run build` ausführen und die Erweiterung unter `chrome://extensions` neu laden. Danach WhatsApp Web neu laden. Mit `bun run dev` baut ein Watcher bei jeder Änderung neu.
+After a code change, run `bun run build`, reload the extension on `chrome://extensions`, then reload WhatsApp Web. `bun run dev` starts a watcher that rebuilds on every change.
 
-## API-Einstellungen
+## API settings
 
-| Feld | Bedeutung |
+| Field | Meaning |
 |---|---|
-| **Dienst** | **OpenAI**, **Lokaler Server (localhost)** oder **Eigene URL**. Die Auswahl füllt Base URL und Modell-ID vor. |
-| **Base URL** | Vollständiger API-Präfix des Anbieters. `https://` ist Pflicht, `http://` geht nur für `localhost` und `127.0.0.1`. Gesendet wird an `{Base URL}/audio/transcriptions`. Ein abschließender `/` wird ignoriert. |
-| **API-Key** | Wird als `Authorization: Bearer …` gesendet. Beim lokalen Server optional. Ein gespeicherter Key gilt nur für den Host, für den er eingegeben wurde. |
-| **Modell-ID** | Modell für die Transkription. Hängt vom Anbieter ab. Die Vorschlagsliste zeigt gängige IDs. |
-| **Modell für Zusammenfassungen** | Chat-Modell für **„Zusammenfassen“**, gesendet an `{Base URL}/chat/completions`. Leer lassen, wenn der Dienst keine Chat-Modelle anbietet. |
+| **Service** | **OpenAI**, **Local server (localhost)** or **Custom URL**. The choice fills in the base URL and model ID. |
+| **Base URL** | The provider's full API prefix. `https://` is required; `http://` only works for `localhost` and `127.0.0.1`. Requests go to `{Base URL}/audio/transcriptions`. A trailing `/` is ignored. |
+| **API key** | Sent as `Authorization: Bearer …`. Optional for a local server. A saved key only applies to the host it was entered for. |
+| **Model ID** | The transcription model. Depends on the provider; the suggestion list shows common IDs. |
+| **Model for summaries** | Chat model for **Summarize**, sent to `{Base URL}/chat/completions`. Leave it empty if the service offers no chat models. |
 
-**Schnellstart mit OpenAI:** Dienst **OpenAI** wählen, API-Key von [platform.openai.com/api-keys](https://platform.openai.com/api-keys) eintragen, speichern. Vorausgefüllt sind `whisper-1` für die Transkription und `gpt-6-luna` für Zusammenfassungen. OpenAI schaltet `whisper-1` am 26. Februar 2027 ab; Nachfolger ist `gpt-transcribe` (Stand: Dezember 2026, siehe [Deprecations](https://developers.openai.com/api/docs/deprecations)).
+**Quick start with OpenAI:** choose **OpenAI**, enter an API key from [platform.openai.com/api-keys](https://platform.openai.com/api-keys) and save. `whisper-1` is prefilled for transcription and `gpt-6-luna` for summaries. OpenAI shuts `whisper-1` down on February 26, 2027; its successor is `gpt-transcribe` (as of December 2026, see [Deprecations](https://developers.openai.com/api/docs/deprecations)).
 
-### Lokales Whisper-Modell
+### Local Whisper model
 
-Mit einem lokalen, OpenAI-kompatiblen Server verlässt das Audio Ihren Rechner nicht, und es fallen keine API-Kosten an. Getestet ist das Zusammenspiel gegen einen nachgebauten Server. Ein Beispiel mit [Speaches](https://speaches.ai) und Docker:
+With a local OpenAI-compatible server, audio never leaves your computer and there are no API costs. The integration is tested against a stand-in server. An example with [Speaches](https://speaches.ai) and Docker:
 
 ```bash
 docker run --rm --detach --publish 8000:8000 --name speaches \
   --volume hf-hub-cache:/home/ubuntu/.cache/huggingface/hub \
   ghcr.io/speaches-ai/speaches:latest-cpu
 
-# Modell einmalig herunterladen
+# Download a model once
 SPEACHES_BASE_URL=http://localhost:8000 uvx speaches-cli model download Systran/faster-whisper-small
 ```
 
-Speaches transkribiert nur. Für Zusammenfassungen braucht der lokale Server zusätzlich einen Chat-Endpunkt `/chat/completions` unter derselben Base URL, etwa [LocalAI](https://localai.io). Sonst bleibt das Feld **Modell für Zusammenfassungen** leer.
+Speaches only transcribes. For summaries, the local server also needs a chat endpoint `/chat/completions` under the same base URL, such as [LocalAI](https://localai.io). Otherwise leave **Model for summaries** empty.
 
-Danach in den Einstellungen Dienst **Lokaler Server (localhost)** wählen. Base URL `http://localhost:8000/v1` und Modell-ID `Systran/faster-whisper-small` sind vorausgefüllt, das API-Key-Feld bleibt leer. Läuft der Server auf einem anderen Port, passen Sie ihn in der Base URL an. Größere Modelle wie `Systran/faster-whisper-large-v3` erkennen genauer, brauchen aber mehr Zeit. Bei langsamen Rechnern hilft ein höheres **Zeitlimit** unter **Erweitert**.
+Then choose **Local server (localhost)** in the settings. Base URL `http://localhost:8000/v1` and model ID `Systran/faster-whisper-small` are prefilled, and the API key stays empty. If the server runs on another port, change it in the base URL. Larger models such as `Systran/faster-whisper-large-v3` are more accurate but slower. On slow machines, raise the **Timeout** under **Advanced**.
 
-### Weitere Anbieter
+### Other providers
 
-Dienst **Eigene URL** wählen (Modell-IDs bitte beim Anbieter prüfen):
+Choose **Custom URL** (check the model IDs with your provider):
 
-| Anbieter | Base URL | Modell-ID |
+| Provider | Base URL | Model ID |
 |---|---|---|
 | Groq | `https://api.groq.com/openai/v1` | `whisper-large-v3` |
-| Eigener Server (z. B. Speaches hinter HTTPS) | `https://whisper.example.com/v1` | je nach Server |
+| Your own server (e.g. Speaches behind HTTPS) | `https://whisper.example.com/v1` | depends on the server |
 
-### Speichern, Freigabe und Test
+### Saving, access and testing
 
-Beim **Speichern** zeigt die Seite, an welchen Host die Audiodateien gehen. Chrome fragt dann den Zugriff auf genau diesen Host an. Ohne diese Freigabe ist keine Transkription möglich. Fehlt die Freigabe später, lässt sie sich über **Zugriff freigeben** nachholen. Wechseln Sie den Host, entfernt die Erweiterung die alte Freigabe.
+When you **save**, the page shows which host receives the audio files, and Chrome asks for access to exactly that host. Without it, transcription is not possible. If access is missing later, **Grant access** asks again. When you switch hosts, the extension removes access to the old one.
 
-**Verbindung testen** sendet eine Sekunde Stille an den Dienst. So lassen sich URL, API-Key, Modell und Freigabe prüfen, ohne echte Audiodaten zu senden. Ist ein Modell für Zusammenfassungen eingestellt, folgt ein kurzer Testsatz an `/chat/completions`.
+**Test connection** sends one second of silence to the service. That checks URL, API key, model and access without sending real audio. If a model for summaries is set, a short test sentence goes to `/chat/completions` as well.
 
-Unter **Erweitert**:
+Under **Advanced**:
 
-- **Upload-Format:** Standard ist das Original aus WhatsApp (Ogg/Opus). Lehnt der Dienst Ogg ab, zeigt die Nachricht **„Als WAV senden“**. Die Erweiterung wandelt die Datei dann lokal in WAV um (16 kHz mono, ohne Abspielen). Mit der Einstellung **WAV** passiert das immer.
-- **Max. Dateigröße:** Standard 25 MB, das Limit von OpenAI. Größere Dateien werden vor dem Upload abgelehnt.
-- **Zeitlimit:** Standard 120 s.
+- **Upload format:** by default the original file from WhatsApp (Ogg/Opus). If the service rejects Ogg, the message offers **Send as WAV**, and the extension converts the file to WAV locally (16 kHz mono, without playing it). With the **WAV** setting this always happens.
+- **Max. file size:** 25 MB by default, OpenAI's limit. Larger files are rejected before upload.
+- **Timeout:** 120 s by default.
 
-Den API-Key können Sie jederzeit durch Eingabe eines neuen Keys ersetzen oder über **API-Key löschen** entfernen.
+You can replace the API key at any time by entering a new one, or remove it with **Delete API key**.
 
-## Bedienung
+## Usage
 
-1. `web.whatsapp.com` öffnen. Unter jeder Sprachnachricht erscheinen **„Transkribieren“** und **„Zusammenfassen“**.
-2. Ein Klick verarbeitet genau diese Nachricht. Währenddessen steht dort **„Wird transkribiert …“** bzw. **„Wird zusammengefasst …“**.
-3. Der Text erscheint unter der Nachricht in der gesprochenen Sprache. **„Kopieren“** übernimmt ihn in die Zwischenablage.
-4. **„Zusammenfassen“** zeigt eine kurze Zusammenfassung mit Stichpunkten, Aufgaben und Terminen. **„Transkript“** blendet den vollständigen Text darunter ein. Liegt schon ein Transkript vor, wird nur der Text zusammengefasst, das Audio geht nicht noch einmal raus.
-5. Bei Fehlern steht an derselben Stelle eine Meldung mit passender Aktion, zum Beispiel **„API-Key prüfen“**, **„Erneut versuchen“**, **„Als WAV senden“** oder **„Zugriff freigeben“**.
+1. Open `web.whatsapp.com`. **Transcribe** and **Summarize** appear under every voice message.
+2. One click processes exactly that message. Meanwhile it shows **Transcribing…** or **Summarizing…**.
+3. The text appears under the message in the spoken language. **Copy** puts it on the clipboard.
+4. **Summarize** shows a short summary with points, tasks and dates. **Transcript** reveals the full text below it. If a transcript already exists, only the text is summarized; the audio is not sent again.
+5. Errors show up in the same place with a matching action, such as **Check API key**, **Try again**, **Send as WAV** or **Grant access**.
 
-Transkripte bleiben nur bis zum Neuladen von WhatsApp Web im Speicher.
+Transcripts only stay in memory until WhatsApp Web is reloaded.
 
-## Fehlersuche: Audiozugriff in WhatsApp Web prüfen
+## Troubleshooting: audio access in WhatsApp Web
 
-Der Zugriff auf die Audiodatei nutzt interne Module von WhatsApp Web. Diese können sich mit Updates ändern. Erscheint kein Button oder lässt sich eine Nachricht nicht abrufen, prüfen Sie den Zugriff mit einer eigenen Test-Sprachnachricht:
+Fetching the audio file relies on internal modules of WhatsApp Web, which can change with updates. If no button appears or a message can't be fetched, check access with a voice message of your own:
 
-1. Senden Sie sich selbst eine kurze Sprachnachricht, etwa über den Chat „Du“ oder einen Testkontakt.
-2. Öffnen Sie in WhatsApp Web die Entwicklertools (`⌥⌘I`), Tab **Console**, und filtern Sie nach `[WVT]`.
-3. Klicken Sie **„Transkribieren“**, **ohne** die Nachricht vorher abzuspielen. Es darf nichts hörbar sein.
-   Schon beim Öffnen des Chats sollte `[WVT] … Nachrichten geprüft: N Sprachnachricht(en) …` erscheinen. Steht dort 0, obwohl der Chat Sprachnachrichten enthält, findet die Erweiterung die Nachrichten nicht in WhatsApps Speicher.
-4. Erwartet wird `[WVT] audio retrieved via download-manager (… bytes)` oder `via cached-media-blob`. Danach muss das Transkript unter der richtigen Nachricht stehen.
-5. Wiederholen Sie das mit einer zweiten, inhaltlich anderen Sprachnachricht. Beide Texte müssen zur jeweiligen Nachricht gehören.
+1. Send yourself a short voice message, for example in the chat with yourself or with a test contact.
+2. Open the developer tools in WhatsApp Web (`⌥⌘I`), tab **Console**, and filter by `[WVT]`.
+3. Click **Transcribe** **without** playing the message first. Nothing should be audible.
+   Opening the chat should already log `[WVT] … messages checked: N voice …`. If it says 0 although the chat contains voice messages, the extension can't find them in WhatsApp's message store.
+4. Expect `[WVT] audio retrieved via download-manager (… bytes)`, `via cached-media-blob` or `via direct-decrypt`. With the last one, the extension downloads the encrypted file from WhatsApp's media server (`mmg.whatsapp.net`) itself, decrypts it in the browser and checks it against the message's checksums. The transcript must then appear under the right message.
+5. Repeat with a second voice message with different content. Each text must belong to its own message.
 
-Ist die Datei nicht eindeutig abrufbar, meldet die Erweiterung das an der Nachricht. In der Konsole steht dann `[WVT] audio retrieval failed …` mit dem Grund. In diesem Fall hilft der manuelle Rückfallweg (unten). Die Anpassung gehört in `src/whatsapp/`.
+If a file can't be fetched reliably, the extension says so at the message. The console then shows `[WVT] audio retrieval failed: …` with a reason for each retrieval path. The manual fallback (below) helps in that case. Fixes belong in `src/whatsapp/`.
 
-## Manueller Rückfallweg
+## Manual fallback
 
-Wenn sich eine Nachricht nicht direkt abrufen lässt:
+If a message can't be fetched directly:
 
-1. Die Audiodatei anderweitig speichern, etwa auf dem Smartphone über **Teilen → Speichern** oder per Export.
-2. In Chrome das Erweiterungssymbol anklicken. Optional **In eigenem Tab öffnen** wählen. Das ist bei längeren Dateien sicherer, weil sich das Popup beim Wegklicken schließt.
-3. Datei auswählen oder in das Feld ziehen, dann **Transkribieren** klicken. Das Ergebnis erscheint in der Erweiterung, mit **Kopieren**.
+1. Save the audio file another way, for example on your phone via **Share → Save** or by exporting the chat.
+2. Click the extension icon in Chrome. Optionally choose **Open in a tab**; that is safer for longer files, because the popup closes when you click elsewhere.
+3. Pick the file or drop it into the field, then click **Transcribe**. The result appears in the extension, with **Copy**.
 
-Unterstützt werden alle Formate, die der Dienst annimmt, etwa `.ogg`, `.opus`, `.m4a`, `.mp3`, `.wav` und `.webm`.
+Every format the service accepts works, such as `.ogg`, `.opus`, `.m4a`, `.mp3`, `.wav` and `.webm`.
 
-## Datenschutz
+## Privacy
 
-Die vollständige Datenschutzerklärung steht in [PRIVACY.md](PRIVACY.md).
+The full privacy policy is in [PRIVACY.md](PRIVACY.md) (German, like the published version on [pm-michalik.de](https://www.pm-michalik.de/privacy/transcribe-wa-web)).
 
-- Gesendet wird nur die Audiodatei, die Sie ausdrücklich auswählen, und nur an den eingestellten HTTPS-Host oder den lokalen Server auf `localhost`. Bei **„Zusammenfassen“** geht zusätzlich das Transkript an denselben Host.
-- Den API-Key liest ausschließlich der Service Worker der Erweiterung. Er liegt in der IndexedDB des Erweiterungs-Origins (`chrome-extension://…`). Content Scripts auf WhatsApp Web laufen im Origin der Seite und kommen an ihn nicht heran. `chrome.storage.local` wäre für Content Scripts lesbar.
-- Audiodaten und Transkripte werden nur im Arbeitsspeicher gehalten, nicht gespeichert und nicht geloggt. Die Konsole zeigt nur Größe und Abrufweg.
-- Transkripte werden als reiner Text gerendert (`textContent`), in einem eigenen Shadow DOM. Zusammenfassungen laufen durch einen eigenen kleinen Markdown-Renderer (`shared/markdown.ts`), der nur DOM-Elemente mit `textContent` erzeugt. HTML aus der Antwort bleibt sichtbarer Text, Links erscheinen ohne Ziel.
+- Only the audio file you explicitly choose is sent, and only to the configured HTTPS host or the local server on `localhost`. **Summarize** also sends the transcript to the same host.
+- The extension gets the audio file through WhatsApp Web itself. If WhatsApp doesn't hand it over, the extension downloads the encrypted file from WhatsApp's media server (`mmg.whatsapp.net`), as WhatsApp Web does, decrypts it in the browser and checks it against the message's checksums.
+- Only the extension's service worker reads the API key. It lives in the IndexedDB of the extension origin (`chrome-extension://…`). Content scripts on WhatsApp Web run in the page's origin and can't reach it; `chrome.storage.local` would be readable for them.
+- Audio and transcripts are only held in memory, never stored and never logged. The console only shows size and retrieval path.
+- Transcripts are rendered as plain text (`textContent`) in their own shadow DOM. Summaries go through a small Markdown renderer of its own (`shared/markdown.ts`) that only creates DOM elements with `textContent`. HTML in the answer stays visible text, and links appear without a target.
 
-## Aufbau
+## Architecture
 
 ```
 src/
-  background/service-worker.ts  API-Aufruf, Konfigurations- und Freigabeprüfung, Doppel-Upload-Sperre
-  content/                      UI unter Sprachnachrichten (index.ts, ui.ts), Zustand pro Nachricht (controller.ts)
-  whatsapp/                     ALLES WhatsApp-Spezifische:
-    dom.ts                        Selektoren (Nachrichtenzeilen, data-id, Einhängepunkt)
-    page-bridge.ts                läuft im Seitenkontext, holt das Audio über WhatsApps Nachrichtenspeicher
-    audio-source.ts               Schnittstelle für den Rest der Erweiterung
-  shared/                       Whisper- und Chat-Client (whisper.ts, summarize.ts, http.ts), Markdown-Renderer,
-                                Fehler/Meldungen, Einstellungen, WAV-Umwandlung, Schlüsselablage
-  options/, popup/              Einstellungen und manueller Rückfallweg
+  background/service-worker.ts  API calls, configuration and access checks, duplicate upload guard
+  content/                      UI under voice messages (index.ts, ui.ts), state per message (controller.ts)
+  whatsapp/                     EVERYTHING WhatsApp-specific:
+    dom.ts                        selectors (message rows, data-id, mount point)
+    page-bridge.ts                runs in the page context, gets the audio via WhatsApp's message store
+    media-crypto.ts               decrypts media files from WhatsApp's media server (fallback when WhatsApp's helpers return nothing)
+    audio-source.ts               interface for the rest of the extension
+  shared/                       Whisper and chat client (whisper.ts, summarize.ts, http.ts), Markdown renderer,
+                                errors and messages, settings, WAV conversion, key storage, i18n
+  options/, popup/              settings and manual fallback
+  static/_locales/              manifest name and description, English and German
 ```
 
-Zuordnung und Nebenläufigkeit: Jeder Zustand ist an die WhatsApp-Nachrichten-ID gebunden (`data-id`), nicht an DOM-Knoten. Neu gerenderte Zeilen, Chatwechsel und nachgeladene Nachrichten finden so immer ihren eigenen Zustand. Pro Nachricht läuft höchstens eine Anfrage. Der Service Worker sperrt doppelte Uploads zusätzlich pro Tab und Nachricht.
+All interface text lives in `src/shared/i18n.ts`, in German and English. If an English translation is missing, `bun run typecheck` fails. Settings and fallback use the fonts DM Serif Display, Instrument Sans and Fragment Mono (SIL Open Font License). They ship with the extension and are never loaded from the network.
 
-Ändert WhatsApp Web sein Markup oder seine internen Module, betrifft das nur `src/whatsapp/`.
+Matching and concurrency: every state is keyed by the WhatsApp message ID (`data-id`), not by DOM nodes. Re-rendered rows, chat switches and lazily loaded messages therefore always find their own state. At most one request runs per message, and the service worker also blocks duplicate uploads per tab and message.
 
-## Entwicklung und Tests
+If WhatsApp Web changes its markup or internal modules, only `src/whatsapp/` is affected.
+
+## Development and tests
 
 ```bash
 bun run typecheck   # TypeScript strict
-bun run test        # Unit-Tests: Whisper-Client, Fehlerzuordnung, Einstellungen, WAV, Zustandslogik
-bun run test:e2e    # Build und End-to-End-Test in Chromium
+bun run test        # unit tests: Whisper client, error mapping, settings, WAV, state logic, i18n, media decryption
+bun run test:e2e    # build and end-to-end test in Chromium
 ```
 
-Der End-to-End-Test lädt `dist/` in Chromium. Er stellt unter `https://web.whatsapp.com` eine nachgebaute Testseite bereit, mit Nachrichtenzeilen und nachgebildeten internen Modulen, und startet einen Mock-Whisper-Server über HTTPS. Geprüft werden: zwei Nachrichten einzeln samt Kopieren, Doppelklick, Chatwechsel während der Verarbeitung, neu gerenderte Nachrichten, nicht abrufbares Audio, Rate-Limit, nicht unterstütztes Format samt WAV-Umwandlung, Zeitüberschreitung, ungültiger API-Key, fehlende Freigabe, fehlende Konfiguration, der manuelle Rückfallweg, ein lokaler Server über `http://localhost` ohne API-Key, Zusammenfassungen samt Markdown-Darstellung und HTML-Injektion, und die Einstellungsseite samt Dienst-Auswahl.
+The end-to-end test loads `dist/` into Chromium. It serves a stand-in page at `https://web.whatsapp.com`, with message rows and mocked internal modules, and starts a mock Whisper server over HTTPS. It covers: two messages transcribed separately including copy, double click, switching chats during processing, re-rendered messages, unavailable audio, rate limit, unsupported format including WAV conversion, timeout, invalid API key, missing access, missing configuration, the manual fallback, a local server over `http://localhost` without an API key, summaries including Markdown rendering and HTML injection, the settings page including the service choice, and complete translation of the pages. Expected texts come from the same dictionary as the extension, so the test runs in both languages.
 
-Benötigt werden `ffmpeg` für die Testaudios und `openssl` für das Testzertifikat. Playwright nutzt seinen eigenen Chromium (`bunx playwright install chromium`). Alternativ geben Sie einen vorhandenen Chromium an: `CHROMIUM_PATH=/pfad/zu/Chromium bun run test:e2e`. Weitere Variablen: `HEADED=1` für ein sichtbares Fenster, `DEBUG=1` für Konsolenausgaben, `SCREENSHOTS=<ordner>` für Screenshots.
+It needs `ffmpeg` for the test audio and `openssl` for the test certificate. Playwright uses its own Chromium (`bunx playwright install chromium`), or point it at an existing one: `CHROMIUM_PATH=/path/to/Chromium bun run test:e2e`. More variables: `E2E_LANG=en` or `E2E_LANG=de` forces the interface language (on macOS through the test browser's `AppleLanguages` setting, which is removed afterwards), `HEADED=1` for a visible window, `DEBUG=1` for console output, `SCREENSHOTS=<folder>` for screenshots.
 
-Der End-to-End-Test ersetzt nicht den Praxistest mit dem echten WhatsApp Web (siehe [Fehlersuche](#fehlersuche-audiozugriff-in-whatsapp-web-prüfen)).
+The end-to-end test doesn't replace a real test with the live WhatsApp Web (see [Troubleshooting](#troubleshooting-audio-access-in-whatsapp-web)).
 
-## Mitwirken
+## Contributing
 
-Issues und Pull Requests sind willkommen. Bricht ein WhatsApp-Update die Erweiterung, hilft am meisten:
+Issues and pull requests are welcome. If a WhatsApp update breaks the extension, these help most:
 
-- die `[WVT]`-Zeilen aus der Konsole von WhatsApp Web,
-- eine Beschreibung, was sich am Markup oder an den internen Modulen geändert hat.
+- the `[WVT]` lines from the WhatsApp Web console,
+- a description of what changed in the markup or the internal modules.
 
-Bitte keine Screenshots mit echten Chatinhalten, Telefonnummern oder Profilbildern anhängen. Änderungen an WhatsApp-Spezifika gehören nach `src/whatsapp/`. Vor einem Pull Request bitte `bun run typecheck`, `bun run test` und `bun run test:e2e` ausführen.
+Please don't attach screenshots with real chat content, phone numbers or profile pictures. Changes to WhatsApp specifics belong in `src/whatsapp/`. Before opening a pull request, run `bun run typecheck`, `bun run test` and `bun run test:e2e`.
 
-## Lizenz
+## License
 
 [MIT](LICENSE) © 2026 Philipp Michalik

@@ -3,51 +3,53 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Audiodatei transkribieren</title>
+    <title data-i18n-title="popup.title">Audiodatei transkribieren</title>
     <link rel="stylesheet" href="pages.css" />
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <main>
-      <header>
-        <h1>Audiodatei transkribieren</h1>
-        <button id="openOptions" type="button" class="link">Einstellungen</button>
-      </header>
+    <header class="band">
+      <div class="band-inner">
+        <div class="band-top">
+          <p class="label" data-i18n="popup.label">Rückfallweg</p>
+          <button id="openOptions" type="button" class="link" data-i18n="settings">Einstellungen</button>
+        </div>
+        <h1 class="display" data-i18n="popup.title">Audiodatei transkribieren</h1>
+      </div>
+    </header>
 
-      <p id="config" class="muted"></p>
+    <main>
+      <p id="config" class="hint"></p>
       <div id="notConfigured" class="callout warn" hidden>
-        <p>Bitte zuerst den Transkriptionsdienst einrichten.</p>
-        <button id="setup" type="button">Einstellungen öffnen</button>
+        <p data-i18n="popup.notConfigured">Bitte zuerst den Transkriptionsdienst einrichten.</p>
+        <button id="setup" type="button" class="secondary" data-i18n="openSettings">Einstellungen öffnen</button>
       </div>
 
-      <p class="muted intro">
-        In WhatsApp Web erscheint „Transkribieren“ direkt unter jeder Sprachnachricht.
-        Lässt sich eine Nachricht dort nicht abrufen, wählen Sie hier eine gespeicherte Audiodatei aus.
-      </p>
+      <p class="intro" data-i18n="popup.intro"></p>
 
       <label class="drop" id="drop">
         <input id="file" type="file" accept="audio/*,video/mp4,video/webm,.ogg,.opus,.oga,.m4a,.mp3,.wav,.webm,.flac" />
-        <span id="dropLabel">Audiodatei auswählen oder hierher ziehen</span>
+        <span id="dropLabel" data-i18n="popup.drop">Audiodatei auswählen oder hierher ziehen</span>
       </label>
 
       <div class="actions">
-        <button id="start" type="button" class="primary" disabled>Transkribieren</button>
-        <button id="startSummary" type="button" disabled>Zusammenfassen</button>
-        <button id="openTab" type="button" class="link">In eigenem Tab öffnen</button>
+        <button id="start" type="button" class="primary" data-i18n="transcribe" disabled>Transkribieren</button>
+        <button id="startSummary" type="button" class="secondary" data-i18n="summarize" disabled>Zusammenfassen</button>
+        <button id="openTab" type="button" class="link" data-i18n="popup.openTab">In eigenem Tab öffnen</button>
       </div>
 
-      <section id="progress" class="muted" role="status" aria-live="polite" hidden>
-        <span class="spinner"></span><span id="progressText">Wird transkribiert …</span>
+      <section id="progress" class="hint" role="status" aria-live="polite" hidden>
+        <span class="spinner"></span><span id="progressText"></span>
       </section>
 
       <section id="result" class="card" hidden>
+        <span id="resultLabel" class="label">Transkript</span>
         <div id="summary" class="md" hidden></div>
         <p id="transcript" class="transcript"></p>
         <div class="actions result-actions">
-          <span id="resultLabel" class="hint result-label">Transkript</span>
-          <button id="summarize" type="button">Zusammenfassen</button>
-          <button id="toggleTranscript" type="button" aria-expanded="false" hidden>Transkript</button>
-          <button id="copy" type="button">Kopieren</button>
+          <button id="summarize" type="button" class="secondary" data-i18n="summarize">Zusammenfassen</button>
+          <button id="toggleTranscript" type="button" class="secondary" aria-expanded="false" data-i18n="transcript" hidden>Transkript</button>
+          <button id="copy" type="button" class="secondary" data-i18n="copy">Kopieren</button>
         </div>
       </section>
 
@@ -55,8 +57,8 @@
         <p id="errorMessage"></p>
         <p id="errorDetail" class="hint"></p>
         <div class="actions">
-          <button id="errorAction" type="button" hidden></button>
-          <button id="errorRetry" type="button" hidden>Erneut versuchen</button>
+          <button id="errorAction" type="button" class="secondary" hidden></button>
+          <button id="errorRetry" type="button" class="link" data-i18n="retry" hidden>Erneut versuchen</button>
         </div>
       </section>
     </main>

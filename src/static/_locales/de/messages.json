@@ -1,0 +1,15 @@
+{
+  "extName": {
+    "message": "Sprachnachrichten transkribieren für WhatsApp Web",
+    "description": "Name der Erweiterung im Chrome Web Store und unter chrome://extensions."
+  },
+  "extShortName": {
+    "message": "Transkribieren"
+  },
+  "extDescription": {
+    "message": "Transkribiert und fasst ausgewählte Sprachnachrichten in WhatsApp Web zusammen, mit einem selbst konfigurierten Whisper-Dienst."
+  },
+  "actionTitle": {
+    "message": "Audiodatei transkribieren"
+  }
+}

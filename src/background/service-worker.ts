@@ -6,6 +6,7 @@
  */
 import { assertWithinSizeLimit, base64ToBytes } from "../shared/audio";
 import { TranscriptionError, toErrorInfo } from "../shared/errors";
+import { t } from "../shared/i18n";
 import type {
   BackgroundRequest,
   Envelope,
@@ -65,7 +66,7 @@ chrome.runtime.onMessage.addListener((message: BackgroundRequest, sender, sendRe
 
 async function handle(message: BackgroundRequest, sender: chrome.runtime.MessageSender): Promise<unknown> {
   const scope = senderScope(sender);
-  if (!scope) throw new TranscriptionError({ code: "UNKNOWN", detail: "Unzulässiger Absender" });
+  if (!scope) throw new TranscriptionError({ code: "UNKNOWN", detail: t("detail.invalidSender") });
 
   switch (message.type) {
     case "preflight":
@@ -85,7 +86,7 @@ async function handle(message: BackgroundRequest, sender: chrome.runtime.Message
       await chrome.tabs.create({ url: chrome.runtime.getURL("popup.html?view=tab") });
       return null;
     default:
-      throw new TranscriptionError({ code: "UNKNOWN", detail: "Unbekannte Nachricht" });
+      throw new TranscriptionError({ code: "UNKNOWN", detail: t("detail.unknownMessage") });
   }
 }
 
