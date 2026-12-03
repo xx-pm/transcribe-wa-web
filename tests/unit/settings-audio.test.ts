@@ -1,0 +1,107 @@
+import { describe, expect, test } from "bun:test";
+import {
+  base64ToBytes,
+  bytesToBase64,
+  encodeWav,
+  filenameForMimeType,
+  mixToMono,
+  uploadMimeType,
+} from "../../src/shared/audio";
+import { describeError } from "../../src/shared/errors";
+import { isMessageId } from "../../src/whatsapp/dom";
+import {
+  hostPermissionPattern,
+  isConfigured,
+  sanitizeSettings,
+  transcriptionEndpoint,
+  validateBaseUrl,
+} from "../../src/shared/settings";
+
+describe("settings", () => {
+  test("joins endpoint with and without trailing slashes", () => {
+    expect(transcriptionEndpoint("https://api.example.com/v1")).toBe("https://api.example.com/v1/audio/transcriptions");
+    expect(transcriptionEndpoint("https://api.example.com/v1/")).toBe("https://api.example.com/v1/audio/transcriptions");
+    expect(transcriptionEndpoint(" https://api.example.com/openai/v1// ")).toBe(
+      "https://api.example.com/openai/v1/audio/transcriptions",
+    );
+  });
+
+  test("requires https and rejects credentials or query", () => {
+    expect(validateBaseUrl("https://api.example.com/v1").ok).toBe(true);
+    expect(validateBaseUrl("http://api.example.com/v1").ok).toBe(false);
+    expect(validateBaseUrl("https://user:pw@api.example.com").ok).toBe(false);
+    expect(validateBaseUrl("https://api.example.com/v1?x=1").ok).toBe(false);
+    expect(validateBaseUrl("not a url").ok).toBe(false);
+    expect(validateBaseUrl("").ok).toBe(false);
+  });
+
+  test("host permission pattern covers only the API host", () => {
+    expect(hostPermissionPattern("https://api.example.com:8443/v1")).toBe("https://api.example.com/*");
+  });
+
+  test("isConfigured needs url, key and model", () => {
+    const s = sanitizeSettings({ baseUrl: "https://a.example/v1", apiKey: "k", model: "m" });
+    expect(isConfigured(s)).toBe(true);
+    expect(isConfigured({ ...s, model: " " })).toBe(false);
+    expect(isConfigured({ ...s, apiKey: "" })).toBe(false);
+  });
+
+  test("sanitize clamps numbers and falls back to defaults", () => {
+    const s = sanitizeSettings({ maxFileSizeMb: -5, timeoutSec: Number.NaN, uploadFormat: "mp3" as never });
+    expect(s.maxFileSizeMb).toBe(1);
+    expect(s.timeoutSec).toBe(120);
+    expect(s.uploadFormat).toBe("original");
+  });
+});
+
+describe("audio", () => {
+  test("encodes a valid 16-bit mono WAV header", () => {
+    const wav = new DataView(encodeWav(new Float32Array([0, 1, -1]), 16000));
+    const ascii = (o: number) => String.fromCharCode(...new Uint8Array(wav.buffer, o, 4));
+    expect(ascii(0)).toBe("RIFF");
+    expect(ascii(8)).toBe("WAVE");
+    expect(wav.getUint16(22, true)).toBe(1);
+    expect(wav.getUint32(24, true)).toBe(16000);
+    expect(wav.getUint32(40, true)).toBe(6);
+    expect(wav.getInt16(46, true)).toBe(32767);
+    expect(wav.getInt16(48, true)).toBe(-32768);
+  });
+
+  test("mixes channels to mono", () => {
+    expect(Array.from(mixToMono([new Float32Array([1, 0]), new Float32Array([0, 1])]))).toEqual([0.5, 0.5]);
+  });
+
+  test("base64 round trip for large buffers", () => {
+    const bytes = new Uint8Array(200_000).map((_, i) => i % 256);
+    expect(base64ToBytes(bytesToBase64(bytes))).toEqual(bytes);
+  });
+
+  test("WhatsApp mime type becomes .ogg upload", () => {
+    expect(uploadMimeType("audio/ogg; codecs=opus")).toBe("audio/ogg");
+    expect(filenameForMimeType("audio/ogg; codecs=opus")).toBe("voice-message.ogg");
+    expect(filenameForMimeType("audio/mpeg")).toBe("voice-message.mp3");
+  });
+});
+
+describe("describeError", () => {
+  test("offers the spec'd actions", () => {
+    expect(describeError({ code: "INVALID_API_KEY" }).actionLabel).toBe("API-Key prüfen");
+    expect(describeError({ code: "TIMEOUT" }).actionLabel).toBe("Erneut versuchen");
+    expect(describeError({ code: "UNSUPPORTED_FORMAT" }).action).toBe("retry-as-wav");
+    expect(describeError({ code: "UNSUPPORTED_FORMAT", wavTried: true }).action).toBe("open-settings");
+    expect(describeError({ code: "FILE_TOO_LARGE", sizeBytes: 30 * 1048576, limitBytes: 25 * 1048576 }).message).toBe(
+      "Die Audiodatei ist 30 MB groß, erlaubt sind höchstens 25 MB.",
+    );
+  });
+});
+
+describe("WhatsApp message ids", () => {
+  test("accepts current bare ids and legacy serialized keys", () => {
+    expect(isMessageId("3EB0C431D9A1B2C3D4E5")).toBe(true);
+    expect(isMessageId("3A12345BFED12A3B4567B")).toBe(true);
+    expect(isMessageId("false_491701111111@c.us_3EB0C431D9A1B2C3D4E5")).toBe(true);
+    expect(isMessageId("")).toBe(false);
+    expect(isMessageId("abc")).toBe(false);
+    expect(isMessageId("some text with spaces")).toBe(false);
+  });
+});

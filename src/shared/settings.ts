@@ -1,0 +1,109 @@
+/**
+ * Settings: pure validation helpers plus persistence. Non-secret settings live
+ * in chrome.storage.local; the API key lives in the extension-origin IndexedDB
+ * (see secret-store.ts) so content scripts cannot read it.
+ */
+import * as secrets from "./secret-store";
+
+export type UploadFormat = "original" | "wav";
+
+export interface Settings {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  uploadFormat: UploadFormat;
+  maxFileSizeMb: number;
+  timeoutSec: number;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  baseUrl: "",
+  apiKey: "",
+  model: "",
+  uploadFormat: "original",
+  // OpenAI's documented upload limit for /audio/transcriptions.
+  maxFileSizeMb: 25,
+  timeoutSec: 120,
+};
+
+const STORAGE_KEY = "settings";
+
+export type BaseUrlValidation = { ok: true; url: URL } | { ok: false; reason: string };
+
+export function validateBaseUrl(input: string): BaseUrlValidation {
+  const trimmed = input.trim();
+  if (!trimmed) return { ok: false, reason: "Bitte eine Base URL eingeben." };
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return { ok: false, reason: "Die Base URL ist keine gültige Adresse." };
+  }
+  if (url.protocol !== "https:") {
+    return { ok: false, reason: "Die Base URL muss mit https:// beginnen." };
+  }
+  if (url.username || url.password) {
+    return { ok: false, reason: "Die Base URL darf keine Zugangsdaten enthalten." };
+  }
+  if (url.search || url.hash) {
+    return { ok: false, reason: "Die Base URL darf keine Parameter (? oder #) enthalten." };
+  }
+  return { ok: true, url };
+}
+
+/** `{baseUrl}/audio/transcriptions`, tolerating one or more trailing slashes. */
+export function transcriptionEndpoint(baseUrl: string): string {
+  return `${baseUrl.trim().replace(/\/+$/, "")}/audio/transcriptions`;
+}
+
+/** Chrome match pattern for the API host. Ports are matched implicitly. */
+export function hostPermissionPattern(baseUrl: string): string {
+  const url = new URL(baseUrl.trim());
+  return `${url.protocol}//${url.hostname}/*`;
+}
+
+export function apiHost(baseUrl: string): string {
+  return new URL(baseUrl.trim()).host;
+}
+
+export function isConfigured(settings: Settings): boolean {
+  return (
+    validateBaseUrl(settings.baseUrl).ok &&
+    settings.apiKey.trim().length > 0 &&
+    settings.model.trim().length > 0
+  );
+}
+
+export function sanitizeSettings(raw: Partial<Settings> | undefined): Settings {
+  const merged = { ...DEFAULT_SETTINGS, ...raw };
+  return {
+    baseUrl: String(merged.baseUrl ?? "").trim(),
+    apiKey: String(merged.apiKey ?? "").trim(),
+    model: String(merged.model ?? "").trim(),
+    uploadFormat: merged.uploadFormat === "wav" ? "wav" : "original",
+    maxFileSizeMb: clampNumber(merged.maxFileSizeMb, 1, 500, DEFAULT_SETTINGS.maxFileSizeMb),
+    timeoutSec: clampNumber(merged.timeoutSec, 10, 600, DEFAULT_SETTINGS.timeoutSec),
+  };
+}
+
+function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+export async function loadSettings(): Promise<Settings> {
+  const [stored, apiKey] = await Promise.all([chrome.storage.local.get(STORAGE_KEY), secrets.getApiKey()]);
+  const { apiKey: _ignored, ...rest } = (stored[STORAGE_KEY] ?? {}) as Partial<Settings>;
+  return sanitizeSettings({ ...rest, apiKey });
+}
+
+export async function saveSettings(settings: Settings): Promise<void> {
+  const { apiKey, ...rest } = sanitizeSettings(settings);
+  await secrets.setApiKey(apiKey);
+  await chrome.storage.local.set({ [STORAGE_KEY]: rest });
+}
+
+export async function deleteApiKey(): Promise<void> {
+  await secrets.deleteApiKey();
+}

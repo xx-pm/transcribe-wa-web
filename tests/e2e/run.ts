@@ -1,0 +1,330 @@
+/**
+ * End-to-end test: loads dist/ into Chromium, serves a stand-in WhatsApp Web
+ * page at https://web.whatsapp.com (request interception) and a mock
+ * OpenAI-compatible transcription API over HTTPS on localhost.
+ *
+ * Requires: `bun run build`, ffmpeg (test audio), openssl (test certificate).
+ * Run: `bun run test:e2e`
+ */
+import { createHash } from "node:crypto";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type BrowserContext, type Page, chromium } from "playwright";
+
+const root = join(import.meta.dir, "../..");
+const work = await mkdtemp(join(tmpdir(), "wvt-e2e-"));
+const extensionDir = join(work, "extension");
+const WA = "https://web.whatsapp.com";
+
+// ---------- fixtures ----------
+async function sh(cmd: string[]): Promise<void> {
+  const proc = Bun.spawn(cmd, { stdout: "ignore", stderr: "pipe" });
+  if ((await proc.exited) !== 0) throw new Error(`${cmd[0]} failed: ${await new Response(proc.stderr).text()}`);
+}
+
+const MEDIA = { a: 440, b: 550, slow: 660, c: 770, hang: 880, rate: 990 } as const;
+type Label = keyof typeof MEDIA;
+const mediaByHash = new Map<string, Label>();
+for (const [label, freq] of Object.entries(MEDIA)) {
+  const file = join(work, `${label}.ogg`);
+  await sh(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", `sine=frequency=${freq}:duration=1`, "-c:a", "libopus", "-b:a", "24k", file]);
+  mediaByHash.set(createHash("sha256").update(await readFile(file)).digest("hex"), label as Label);
+}
+
+await sh([
+  "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=localhost",
+  "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1",
+  "-keyout", join(work, "key.pem"), "-out", join(work, "cert.pem"),
+]);
+
+// ---------- mock transcription API ----------
+const uploads: string[] = [];
+const serverMode = { rejectOgg: false };
+const server = Bun.serve({
+  port: 0,
+  hostname: "127.0.0.1",
+  tls: { cert: Bun.file(join(work, "cert.pem")), key: Bun.file(join(work, "key.pem")) },
+  idleTimeout: 60,
+  async fetch(req) {
+    const url = new URL(req.url);
+    if (req.method !== "POST" || url.pathname !== "/v1/audio/transcriptions") return new Response("Not Found", { status: 404 });
+    if (req.headers.get("authorization") !== "Bearer sk-good") {
+      return Response.json({ error: { message: "Incorrect API key provided" } }, { status: 401 });
+    }
+    const form = await req.formData();
+    const file = form.get("file");
+    if (!(file instanceof Blob) || form.get("model") !== "whisper-test" || form.get("response_format") !== "json") {
+      return Response.json({ error: { message: "bad form" } }, { status: 400 });
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const isWav = String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF";
+    const label = isWav ? "wav" : (mediaByHash.get(createHash("sha256").update(bytes).digest("hex")) ?? "unknown");
+    uploads.push(label);
+    if (!isWav && serverMode.rejectOgg) {
+      return Response.json({ error: { message: "Invalid file format. Supported formats: ['wav']" } }, { status: 400 });
+    }
+    if (label === "rate") return Response.json({ error: { message: "Rate limit reached" } }, { status: 429, headers: { "Retry-After": "30" } });
+    if (label === "slow") await Bun.sleep(2500);
+    if (label === "hang") await Bun.sleep(14_000);
+    return Response.json({ text: label === "wav" ? "WAV-Transkript" : `Transkript ${label}` });
+  },
+});
+const apiBase = `https://localhost:${server.port}/v1`;
+
+// ---------- extension copy with pre-granted test host ----------
+await cp(join(root, "dist"), extensionDir, { recursive: true });
+const manifestPath = join(extensionDir, "manifest.json");
+const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+manifest.host_permissions = ["https://localhost/*"]; // avoids the permission prompt in tests
+await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+
+const context: BrowserContext = await chromium.launchPersistentContext(join(work, "profile"), {
+  // Optional: reuse an existing Chromium build instead of Playwright's download.
+  ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: "chromium" }),
+  headless: process.env.HEADED ? false : true,
+  ignoreHTTPSErrors: true,
+  args: [
+    `--disable-extensions-except=${extensionDir}`,
+    `--load-extension=${extensionDir}`,
+    "--ignore-certificate-errors",
+  ],
+});
+await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: WA });
+
+const fixtureHtml = await readFile(join(import.meta.dir, "fixtures/whatsapp.html"), "utf8");
+await context.route(`${WA}/**`, async (route) => {
+  const url = new URL(route.request().url());
+  const media = url.pathname.match(/^\/media\/(\w+)\.ogg$/);
+  if (media) {
+    const file = join(work, `${media[1]}.ogg`);
+    if (await Bun.file(file).exists()) {
+      return route.fulfill({ body: Buffer.from(await readFile(file)), contentType: "audio/ogg" });
+    }
+    return route.fulfill({ status: 404 });
+  }
+  return route.fulfill({ body: fixtureHtml, contentType: "text/html" });
+});
+
+let [worker] = context.serviceWorkers();
+worker ??= await context.waitForEvent("serviceworker");
+const extensionId = new URL(worker.url()).host;
+if (process.env.DEBUG) {
+  worker.on("console", (m) => console.log(`    [sw] ${m.text()}`));
+  context.on("page", (p) => p.on("console", (m) => console.log(`    [page] ${m.text()}`)));
+}
+
+async function setSettings(overrides: Record<string, unknown> = {}): Promise<void> {
+  const settings = { baseUrl: apiBase, apiKey: "sk-good", model: "whisper-test", uploadFormat: "original", maxFileSizeMb: 25, timeoutSec: 10, ...overrides };
+  // Mirrors saveSettings(): API key in extension-origin IndexedDB, rest in storage.local.
+  await worker!.evaluate(async ({ apiKey, ...rest }) => {
+    await chrome.storage.local.set({ settings: rest });
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open("wvt-secrets", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("secrets");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction("secrets", "readwrite");
+        tx.objectStore("secrets").put(apiKey, "apiKey");
+        tx.oncomplete = () => {
+          open.result.close();
+          resolve();
+        };
+        tx.onerror = () => reject(tx.error);
+      };
+    });
+  }, settings);
+}
+
+// ---------- tiny test harness ----------
+let failures = 0;
+async function check(name: string, fn: () => Promise<void>): Promise<void> {
+  const started = Date.now();
+  try {
+    await fn();
+    console.log(`  ✓ ${name} (${Date.now() - started} ms)`);
+  } catch (error) {
+    failures++;
+    if (process.env.DEBUG && typeof page !== "undefined") {
+      console.log("    UI:", JSON.stringify(await page.evaluate(() =>
+        Array.from(document.querySelectorAll("[data-wvt-host]"), (h) => h.shadowRoot?.textContent ?? ""),
+      )));
+    }
+    console.log(`  ✗ ${name}\n    ${error instanceof Error ? error.message.split("\n").slice(0, 6).join("\n    ") : error}`);
+  }
+}
+function assertEqual<T>(actual: T, expected: T, what: string): void {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(`${what}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+}
+const count = (label: string) => uploads.filter((u) => u === label).length;
+const row = (page: Page, suffix: string) => page.locator(`[data-id$="${suffix}"]`);
+const ui = (page: Page, suffix: string) => row(page, suffix).locator("[data-wvt-host]");
+const T = { timeout: 8000 };
+
+console.log("WhatsApp Web (Teststand-in)");
+await setSettings();
+const page = await context.newPage();
+await page.goto(`${WA}/`);
+
+await check("Button erscheint nur bei Sprachnachrichten", async () => {
+  await ui(page, "AAAA1").getByRole("button", { name: "Transkribieren" }).waitFor(T);
+  await ui(page, "BBBB2").getByRole("button", { name: "Transkribieren" }).waitFor(T);
+  assertEqual(await ui(page, "TEXT3").count(), 0, "UI bei Textnachricht");
+});
+
+await check("Button sitzt bündig unter der Sprechblase", async () => {
+  for (const [suffix, side] of [["AAAA1", "left"], ["BBBB2", "right"]] as const) {
+    const bubble = await row(page, suffix).locator(".bubble").boundingBox();
+    const button = await ui(page, suffix).getByRole("button", { name: "Transkribieren" }).boundingBox();
+    if (!bubble || !button) throw new Error(`keine Box für ${suffix}`);
+    const delta = side === "left" ? button.x - bubble.x : bubble.x + bubble.width - (button.x + button.width);
+    if (Math.abs(delta) > 2) throw new Error(`${suffix}: Versatz ${delta}px zur ${side === "left" ? "linken" : "rechten"} Blasenkante`);
+  }
+});
+
+await check("Zwei Sprachnachrichten einzeln transkribieren, Text an richtiger Nachricht", async () => {
+  await ui(page, "AAAA1").getByRole("button", { name: "Transkribieren" }).click();
+  await ui(page, "AAAA1").getByText("Transkript a", { exact: true }).waitFor(T);
+  assertEqual(await ui(page, "BBBB2").getByText("Transkript a").count(), 0, "A-Text bei B");
+  await ui(page, "BBBB2").getByRole("button", { name: "Transkribieren" }).click();
+  await ui(page, "BBBB2").getByText("Transkript b", { exact: true }).waitFor(T);
+  assertEqual(await ui(page, "AAAA1").getByText("Transkript a", { exact: true }).count(), 1, "A bleibt");
+  assertEqual([count("a"), count("b")], [1, 1], "Uploads a/b");
+});
+
+await check("Kopieren übernimmt den Text der jeweiligen Nachricht", async () => {
+  await ui(page, "BBBB2").getByRole("button", { name: "Kopieren" }).click();
+  await ui(page, "BBBB2").getByRole("button", { name: "Kopiert" }).waitFor(T);
+  assertEqual(await page.evaluate(() => navigator.clipboard.readText()), "Transkript b", "Zwischenablage");
+});
+
+const shots = process.env.SCREENSHOTS;
+if (shots) await page.screenshot({ path: join(shots, "whatsapp-done.png"), fullPage: true });
+
+await check("Doppelklick und Chatwechsel während der Verarbeitung", async () => {
+  const button = ui(page, "SLOW4").getByRole("button", { name: "Transkribieren" });
+  await button.waitFor(T);
+  await button.dblclick();
+  await ui(page, "SLOW4").getByText("Wird transkribiert …").waitFor(T);
+  await page.click("#chat2");
+  await ui(page, "CCCC8").getByRole("button", { name: "Transkribieren" }).waitFor(T);
+  await page.waitForTimeout(3000); // slow upload finishes while chat 2 is open
+  assertEqual(await page.locator("#main").getByText("Transkript slow").count(), 0, "Ergebnis in falschem Chat");
+  await page.click("#chat1"); // re-rendered rows = reloaded messages
+  await ui(page, "SLOW4").getByText("Transkript slow", { exact: true }).waitFor(T);
+  await ui(page, "AAAA1").getByText("Transkript a", { exact: true }).waitFor(T);
+  assertEqual([count("slow"), count("a"), count("b")], [1, 1, 1], "Uploads nach Neuaufbau");
+});
+
+await check("Nicht abrufbare Audiodatei wird angezeigt", async () => {
+  await ui(page, "GONE5").getByRole("button", { name: "Transkribieren" }).click();
+  await ui(page, "GONE5").getByText(/ließ sich nicht eindeutig abrufen/).waitFor(T);
+  await ui(page, "GONE5").getByRole("button", { name: "Datei manuell transkribieren" }).waitFor(T);
+});
+
+await check("Rate-Limit liefert verständliche Meldung", async () => {
+  await ui(page, "RATE7").getByRole("button", { name: "Transkribieren" }).click();
+  await ui(page, "RATE7").getByText(/Rate-Limit des Dienstes erreicht\. Bitte in etwa 30 s/).waitFor(T);
+  await ui(page, "RATE7").getByRole("button", { name: "Erneut versuchen" }).waitFor(T);
+});
+
+await check("Nicht unterstütztes Format → „Als WAV senden“", async () => {
+  serverMode.rejectOgg = true;
+  await page.click("#chat2");
+  await ui(page, "CCCC8").getByRole("button", { name: "Transkribieren" }).click();
+  await ui(page, "CCCC8").getByText(/unterstützt das Audioformat Ogg\/Opus nicht/).waitFor(T);
+  await ui(page, "CCCC8").getByRole("button", { name: "Als WAV senden" }).click();
+  await ui(page, "CCCC8").getByText("WAV-Transkript", { exact: true }).waitFor(T);
+  serverMode.rejectOgg = false;
+  await page.click("#chat1");
+});
+
+await check("Zeitüberschreitung (Zeitlimit 10 s)", async () => {
+  await ui(page, "HANG6").getByRole("button", { name: "Transkribieren" }).click();
+  await ui(page, "HANG6").getByText("Der Dienst hat nicht rechtzeitig geantwortet.").waitFor({ timeout: 15_000 });
+});
+
+await check("Ungültiger API-Key", async () => {
+  await setSettings({ apiKey: "sk-bad" });
+  await page.reload();
+  await ui(page, "AAAA1").getByRole("button", { name: "Transkribieren" }).click();
+  await ui(page, "AAAA1").getByText("Der Dienst hat den API-Key abgelehnt.").waitFor(T);
+  await ui(page, "AAAA1").getByRole("button", { name: "API-Key prüfen" }).waitFor(T);
+});
+
+await check("Fehlende Browserfreigabe für den API-Host", async () => {
+  await setSettings({ baseUrl: `https://127.0.0.1:${server.port}/v1` });
+  await ui(page, "AAAA1").getByRole("button", { name: "Erneut versuchen" }).click();
+  await ui(page, "AAAA1").getByText(/noch nicht freigegeben/).waitFor(T);
+  await ui(page, "AAAA1").getByRole("button", { name: "Zugriff freigeben" }).waitFor(T);
+});
+
+await check("Fehlende Konfiguration", async () => {
+  await setSettings({ model: "" });
+  await ui(page, "AAAA1").getByRole("button", { name: "Erneut versuchen" }).click();
+  await ui(page, "AAAA1").getByText(/Bitte zuerst Base URL, API-Key und Modell-ID/).waitFor(T);
+});
+
+if (shots) await page.screenshot({ path: join(shots, "whatsapp-errors.png"), fullPage: true });
+
+console.log("Manueller Rückfallweg (Erweiterungsseite)");
+await setSettings();
+const popup = await context.newPage();
+await popup.goto(`chrome-extension://${extensionId}/popup.html?view=tab`);
+
+await check("Audiodatei auswählen und transkribieren", async () => {
+  await popup.getByText(`Audio wird gesendet an localhost:${server.port}.`).waitFor(T);
+  await popup.setInputFiles("#file", join(work, "b.ogg"));
+  await popup.getByRole("button", { name: "Transkribieren", exact: true }).click();
+  await popup.getByText("Transkript b", { exact: true }).waitFor(T);
+});
+
+if (shots) await popup.screenshot({ path: join(shots, "fallback.png"), fullPage: true });
+
+console.log("Einstellungen");
+const options = await context.newPage();
+await options.goto(`chrome-extension://${extensionId}/options.html`);
+
+await check("Content Script kann den API-Key nicht lesen", async () => {
+  // A content script shares the page origin: neither storage.local nor the page's IndexedDB holds the key.
+  const leaked = await page.evaluate(async () => {
+    const dbs = (await indexedDB.databases?.()) ?? [];
+    return dbs.some((db) => db.name === "wvt-secrets");
+  });
+  assertEqual(leaked, false, "Schlüssel-DB im Seiten-Origin sichtbar");
+});
+
+await check("Zeigt Ziel-Host und Freigabestatus", async () => {
+  await options.locator("#hostName").getByText(`localhost:${server.port}`).waitFor(T);
+  await options.getByText("Chrome hat den Zugriff auf diesen Host freigegeben.").waitFor(T);
+  assertEqual(await options.locator("#apiKey").inputValue(), "", "API-Key wird nicht im Feld angezeigt");
+});
+
+await check("Speichern mit Freigabe des API-Hosts", async () => {
+  await options.fill("#model", "whisper-test");
+  await options.getByRole("button", { name: "Speichern" }).click();
+  await options.getByText(`Gespeichert. Audiodateien werden an localhost:${server.port} gesendet.`).waitFor(T);
+});
+
+await check("Speichern validiert https", async () => {
+  await options.fill("#baseUrl", "http://insecure.example.com/v1");
+  await options.getByRole("button", { name: "Speichern" }).click();
+  await options.getByText("Die Base URL muss mit https:// beginnen.").waitFor(T);
+});
+
+await check("Verbindung testen", async () => {
+  await options.reload();
+  await options.getByRole("button", { name: "Verbindung testen" }).click();
+  await options.getByText(/Verbindung funktioniert/).waitFor(T);
+});
+
+if (shots) await options.screenshot({ path: join(shots, "options.png"), fullPage: true });
+
+await context.close();
+server.stop(true);
+await rm(work, { recursive: true, force: true });
+
+console.log(failures ? `\n${failures} Prüfung(en) fehlgeschlagen` : "\nAlle Prüfungen bestanden");
+process.exit(failures ? 1 : 0);

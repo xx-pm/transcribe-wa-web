@@ -1,0 +1,56 @@
+/**
+ * Bundles the extension into dist/ (load that folder via chrome://extensions).
+ * Content scripts must be classic scripts, hence IIFE; the service worker is a module.
+ */
+import { cp, mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+
+const root = join(import.meta.dir, "..");
+const src = join(root, "src");
+const dist = join(root, "dist");
+
+const watch = process.argv.includes("--watch");
+
+async function build(): Promise<void> {
+  await rm(dist, { recursive: true, force: true });
+  await mkdir(dist, { recursive: true });
+
+  const common = { target: "browser", minify: false, sourcemap: "linked", outdir: dist } as const;
+  const results = await Promise.all([
+    Bun.build({ ...common, entrypoints: [join(src, "background/service-worker.ts")], format: "esm", naming: "background.js" }),
+    Bun.build({ ...common, entrypoints: [join(src, "content/index.ts")], format: "iife", naming: "content.js" }),
+    Bun.build({ ...common, entrypoints: [join(src, "whatsapp/page-bridge.ts")], format: "iife", naming: "page-bridge.js" }),
+    Bun.build({ ...common, entrypoints: [join(src, "options/options.ts")], format: "iife", naming: "options.js" }),
+    Bun.build({ ...common, entrypoints: [join(src, "popup/popup.ts")], format: "iife", naming: "popup.js" }),
+  ]);
+  for (const result of results) {
+    if (!result.success) {
+      for (const log of result.logs) console.error(log);
+      throw new Error("Build failed");
+    }
+  }
+
+  const statics: [string, string][] = [
+    ["static/manifest.json", "manifest.json"],
+    ["static/pages.css", "pages.css"],
+    ["static/icons", "icons"],
+    ["options/options.html", "options.html"],
+    ["options/options.css", "options.css"],
+    ["popup/popup.html", "popup.html"],
+    ["popup/popup.css", "popup.css"],
+  ];
+  for (const [from, to] of statics) await cp(join(src, from), join(dist, to), { recursive: true });
+  console.log(`Built extension into ${dist}`);
+}
+
+await build();
+
+if (watch) {
+  const { watch: fsWatch } = await import("node:fs");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  fsWatch(src, { recursive: true }, () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => build().catch((error) => console.error(error)), 100);
+  });
+  console.log("Watching src/ …");
+}

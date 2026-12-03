@@ -1,0 +1,24 @@
+# CLAUDE.md
+
+Chrome extension (MV3, TypeScript, Bun) that transcribes WhatsApp Web voice messages via a user-configured OpenAI-compatible Whisper API. User-facing text is German.
+
+## Commands
+
+- `bun run build`: bundle `src/` into `dist/` (load `dist/` unpacked in Chrome)
+- `bun run typecheck`, `bun run test` (unit), `bun run test:e2e` (Playwright, needs ffmpeg + openssl; `CHROMIUM_PATH` optional)
+- `bun run icons`: regenerate PNG icons
+
+## Architecture rules
+
+- **All WhatsApp-specific code lives in `src/whatsapp/`** (DOM selectors in `dom.ts`, internal module access in `page-bridge.ts`, which runs in the MAIN world). Nothing outside that folder may touch WhatsApp internals or selectors.
+- Current WhatsApp Web (checked Dec 2026): `data-id` holds only the bare message id (matched against `msg.id.id`; confirm on the live site), voice bubbles have no icon/aria hints, and internals must be loaded via `window.require` (`importNamespace` wraps exports in `{ default }`). Voice detection therefore goes through the bridge (message type `ptt`/`audio`), resolved within the active chat.
+- State is keyed by WhatsApp message id (`data-id`), never by DOM node. `TranscriptionController` allows max. one in-flight request per id; the service worker dedupes again per tab+id.
+- Only the service worker reads the API key and calls the API. The key is stored in extension-origin IndexedDB (`shared/secret-store.ts`), **not** in `chrome.storage.local`, because content scripts can read storage.local and `setAccessLevel` is unavailable for local in current Chrome.
+- Never throw at service-worker top level: listeners registered after a throw are lost.
+- Render provider/transcript text only via `textContent`. Do not log audio, transcripts or message ids (they contain phone numbers).
+- Content scripts are bundled as IIFE (classic scripts); the service worker is ESM.
+- Errors cross contexts as plain `ErrorInfo`; user text + action come from `describeError()` in `shared/errors.ts`.
+
+## Not verifiable in CI
+
+The e2e test uses a stand-in WhatsApp page. Whether `page-bridge.ts` works against the live WhatsApp Web must be checked manually (README, "Fehlersuche").

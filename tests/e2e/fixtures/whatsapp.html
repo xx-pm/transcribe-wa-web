@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <title>WhatsApp (Testseite)</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 0; display: flex; }
+      #side { width: 160px; padding: 8px; display: grid; gap: 8px; align-content: start; }
+      #main { flex: 1; padding: 8px; }
+      .message-in, .message-out { padding: 2px 9%; }
+      .message-out { text-align: right; }
+      .bubble { display: inline-block; background: #eee; padding: 6px 10px; border-radius: 8px; }
+    </style>
+  </head>
+  <body>
+    <div id="side">
+      <button id="chat1" onclick="renderChat('chat1')">Chat 1</button>
+      <button id="chat2" onclick="renderChat('chat2')">Chat 2</button>
+    </div>
+    <div id="main"></div>
+    <script>
+      // Minimal stand-in for current WhatsApp Web: rows carry only the bare
+      // message id in data-id, voice bubbles have no icon/aria hints, and the
+      // internal modules (message store, chat store, download manager) are only
+      // reachable via require(); importNamespace() wraps them in { default }.
+      const CHATS = {
+        chat1: [
+          { id: "3EB0F000000000AAAA1", type: "ptt", media: "/media/a.ogg", fromMe: false },
+          { id: "3EB0F000000000BBBB2", type: "ptt", media: "/media/b.ogg", fromMe: true },
+          { id: "3EB0F000000000TEXT3", type: "chat", fromMe: false, text: "Nur Text" },
+          { id: "3EB0F000000000SLOW4", type: "ptt", media: "/media/slow.ogg", fromMe: false },
+          { id: "3EB0F000000000GONE5", type: "ptt", media: null, fromMe: false },
+          { id: "3EB0F000000000HANG6", type: "ptt", media: "/media/hang.ogg", fromMe: false },
+          { id: "3EB0F000000000RATE7", type: "ptt", media: "/media/rate.ogg", fromMe: false },
+        ],
+        chat2: [{ id: "3EB0F000000000CCCC8", type: "ptt", media: "/media/c.ogg", fromMe: false }],
+      };
+      const CHAT_IDS = { chat1: "491701111111@c.us", chat2: "491702222222@c.us" };
+
+      const wid = (s) => ({ _serialized: s, toString: () => s });
+      const chats = {};
+      const allModels = [];
+      for (const [chat, messages] of Object.entries(CHATS)) {
+        const remote = wid(CHAT_IDS[chat]);
+        const models = messages.map((m) => {
+          const serialized = `${m.fromMe}_${CHAT_IDS[chat]}_${m.id}`;
+          return {
+            id: { id: m.id, fromMe: m.fromMe, remote, _serialized: serialized, toString: () => serialized },
+            type: m.type,
+            mimetype: "audio/ogg; codecs=opus",
+            directPath: m.media,
+            mediaKey: m.media ? "test-key" : undefined,
+            mediaData: { mimetype: "audio/ogg; codecs=opus", mediaBlob: null },
+          };
+        });
+        allModels.push(...models);
+        chats[chat] = { id: remote, msgs: { getModelsArray: () => models } };
+      }
+      let activeChat = null;
+
+      window.__downloads = 0;
+      const modules = {
+        WAWebCollections: {
+          Msg: {
+            get: (key) => allModels.find((m) => m.id._serialized === String(key)),
+            getModelsArray: () => allModels,
+          },
+          Chat: { getActive: () => activeChat, getModelsArray: () => Object.values(chats) },
+        },
+        WAWebMsgKey: { fromString: (s) => ({ remote: s.split("_")[1], toString: () => s }) },
+        WAWebDownloadManager: {
+          downloadManager: {
+            async downloadAndMaybeDecrypt({ directPath, type, mimetype }) {
+              // Like current WhatsApp Web: rejects calls without a matching mimetype.
+              const effective = mimetype ?? "application/octet-stream";
+              if (type === "ptt" && !effective.startsWith("audio/")) {
+                throw new Error(`Unexpected mimetype ${effective} for media type ptt`);
+              }
+              window.__downloads++;
+              const response = await fetch(directPath);
+              if (!response.ok) throw Object.assign(new Error("media 404"), { status: 404 });
+              return response.arrayBuffer();
+            },
+          },
+        },
+      };
+      window.require = (id) => {
+        if (!(id in modules)) throw new Error(`Requiring unknown module "${id}"`);
+        return modules[id];
+      };
+      window.importNamespace = (id) => {
+        if (!(id in modules)) throw new Error(`Requiring unknown module "${id}"`);
+        return { default: modules[id] };
+      };
+
+      function renderChat(chat) {
+        activeChat = chats[chat];
+        const main = document.getElementById("main");
+        main.replaceChildren();
+        const panel = document.createElement("div");
+        for (const m of CHATS[chat]) {
+          const row = document.createElement("div");
+          row.setAttribute("role", "row");
+          const item = document.createElement("div");
+          item.setAttribute("data-id", m.id);
+          const wrapper = document.createElement("div");
+          wrapper.className = m.fromMe ? "message-out" : "message-in";
+          const bubble = document.createElement("div");
+          bubble.className = "bubble";
+          if (m.type === "ptt") bubble.innerHTML = "<button>▶</button> 0:03";
+          else bubble.textContent = m.text;
+          wrapper.append(bubble);
+          item.append(wrapper);
+          row.append(item);
+          panel.append(row);
+        }
+        main.append(panel);
+      }
+      renderChat("chat1");
+    </script>
+  </body>
+</html>
