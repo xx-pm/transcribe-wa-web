@@ -4,8 +4,6 @@
 
 Chrome-Erweiterung (Manifest V3). Sie transkribiert Sprachnachrichten in WhatsApp Web mit einem Klick, über Ihren eigenen API-Key bei OpenAI oder einem anderen OpenAI-kompatiblen Whisper-Dienst. Der Text erscheint direkt unter der Nachricht.
 
-<img src="docs/screenshot-button.png" alt="Sprachnachricht in WhatsApp Web mit dem Button „Transkribieren“ darunter" width="380">
-
 - **Ein Klick pro Nachricht:** Nur die ausgewählte Sprachnachricht wird gesendet, und das ohne Abspielen.
 - **Eigener Dienst:** Base URL, API-Key und Modell legen Sie selbst fest. Es gibt keinen Server der Erweiterung dazwischen.
 - **Gesprochene Sprache bleibt:** Die Sprache wird automatisch erkannt, es wird nicht übersetzt.
