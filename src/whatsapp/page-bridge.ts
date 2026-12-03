@@ -11,6 +11,7 @@
  */
 import { t } from "../shared/i18n";
 import { findPlayedAudio, findRowByMessageId } from "./dom";
+import { decryptMedia, mediaUrl } from "./media-crypto";
 import {
   BRIDGE_CHANNEL,
   type BridgeFailureReason,
@@ -187,7 +188,8 @@ class Unavailable extends Error {}
 function describeValue(value: Loose): string {
   if (value == null) return String(value);
   if (value instanceof Blob) return `Blob(${value.size})`;
-  if (value instanceof ArrayBuffer) return `ArrayBuffer(${value.byteLength})`;
+  // A detached buffer (transferred to a worker) also reports 0 bytes.
+  if (value instanceof ArrayBuffer) return `ArrayBuffer(${value.byteLength}${(value as Loose).detached ? ", detached" : ""})`;
   if (ArrayBuffer.isView(value)) return `${value.constructor.name}(${value.byteLength})`;
   return typeof value === "object" ? (value.constructor?.name ?? "object") : typeof value;
 }
@@ -333,6 +335,28 @@ const downloadManager: Strategy = {
   },
 };
 
+/**
+ * Fetch the encrypted file from WhatsApp's media CDN and decrypt it here
+ * (media-crypto.ts). Needs only protocol fields of the message, not WhatsApp's
+ * changing helper modules, and checks the file hashes the message carries.
+ */
+const directDecrypt: Strategy = {
+  name: "direct-decrypt",
+  run: async (msg) => {
+    const directPath = mediaField(msg, "directPath");
+    const mediaKey = mediaField(msg, "mediaKey");
+    if (!directPath || !mediaKey) throw new Unavailable("message has no directPath/mediaKey");
+    const response = await fetch(mediaUrl(String(directPath)), { credentials: "omit", cache: "no-store" });
+    if (!response.ok) throw new Error(`CDN HTTP ${response.status}`);
+    return decryptMedia(await response.arrayBuffer(), {
+      type: msg.type,
+      mediaKey,
+      encFilehash: mediaField(msg, "encFilehash"),
+      filehash: mediaField(msg, "filehash"),
+    });
+  },
+};
+
 const MODEL_DOWNLOAD_WAIT_MS = 15_000;
 
 /**
@@ -372,7 +396,7 @@ const playedAudioElement: Strategy = {
   },
 };
 
-const STRATEGIES: Strategy[] = [cachedBlob, downloadManager, modelDownload];
+const STRATEGIES: Strategy[] = [cachedBlob, downloadManager, directDecrypt, modelDownload];
 
 async function fetchAudio(messageId: string): Promise<FetchAudioResult> {
   let msg: Loose = null;
