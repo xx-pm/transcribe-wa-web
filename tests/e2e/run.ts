@@ -72,11 +72,25 @@ const server = Bun.serve({
 });
 const apiBase = `https://localhost:${server.port}/v1`;
 
+// Stand-in for a local Whisper server: plain http, no API key expected.
+const localAuth: (string | null)[] = [];
+const localServer = Bun.serve({
+  port: 0,
+  hostname: "127.0.0.1",
+  async fetch(req) {
+    if (req.method !== "POST" || new URL(req.url).pathname !== "/v1/audio/transcriptions") return new Response("Not Found", { status: 404 });
+    localAuth.push(req.headers.get("authorization"));
+    const form = await req.formData();
+    if (!(form.get("file") instanceof Blob) || form.get("model") !== "local-whisper") return Response.json({ error: { message: "bad form" } }, { status: 400 });
+    return Response.json({ text: "Lokales Transkript" });
+  },
+});
+
 // ---------- extension copy with pre-granted test host ----------
 await cp(join(root, "dist"), extensionDir, { recursive: true });
 const manifestPath = join(extensionDir, "manifest.json");
 const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-manifest.host_permissions = ["https://localhost/*"]; // avoids the permission prompt in tests
+manifest.host_permissions = ["https://localhost/*", "http://localhost/*"]; // avoids the permission prompt in tests
 await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
 
 const context: BrowserContext = await chromium.launchPersistentContext(join(work, "profile"), {
@@ -264,7 +278,7 @@ await check("Fehlende Browserfreigabe für den API-Host", async () => {
 await check("Fehlende Konfiguration", async () => {
   await setSettings({ model: "" });
   await ui(page, "AAAA1").getByRole("button", { name: "Erneut versuchen" }).click();
-  await ui(page, "AAAA1").getByText(/Bitte zuerst Base URL, API-Key und Modell-ID/).waitFor(T);
+  await ui(page, "AAAA1").getByText(/Bitte zuerst den Transkriptionsdienst/).waitFor(T);
 });
 
 if (shots) await page.screenshot({ path: join(shots, "whatsapp-errors.png"), fullPage: true });
@@ -281,7 +295,26 @@ await check("Audiodatei auswählen und transkribieren", async () => {
   await popup.getByText("Transkript b", { exact: true }).waitFor(T);
 });
 
+await check("Lokaler Server über http ohne API-Key", async () => {
+  await setSettings({ baseUrl: `http://localhost:${localServer.port}/v1`, apiKey: "", model: "local-whisper" });
+  await popup.reload();
+  await popup.getByText(`Audio wird gesendet an localhost:${localServer.port}.`).waitFor(T);
+  await popup.setInputFiles("#file", join(work, "b.ogg"));
+  await popup.getByRole("button", { name: "Transkribieren", exact: true }).click();
+  await popup.getByText("Lokales Transkript", { exact: true }).waitFor(T);
+  assertEqual(localAuth, [null], "Authorization-Header an den lokalen Server");
+});
+
+await check("Lokaler Server nicht erreichbar", async () => {
+  await setSettings({ baseUrl: "http://localhost:1/v1", apiKey: "", model: "local-whisper" });
+  await popup.reload();
+  await popup.setInputFiles("#file", join(work, "b.ogg"));
+  await popup.getByRole("button", { name: "Transkribieren", exact: true }).click();
+  await popup.getByText(/Läuft der lokale Whisper-Server\?/).waitFor(T);
+});
+
 if (shots) await popup.screenshot({ path: join(shots, "fallback.png"), fullPage: true });
+await setSettings();
 
 console.log("Einstellungen");
 const options = await context.newPage();
@@ -311,7 +344,37 @@ await check("Speichern mit Freigabe des API-Hosts", async () => {
 await check("Speichern validiert https", async () => {
   await options.fill("#baseUrl", "http://insecure.example.com/v1");
   await options.getByRole("button", { name: "Speichern" }).click();
-  await options.getByText("Die Base URL muss mit https:// beginnen.").waitFor(T);
+  await options.getByText("Die Base URL muss mit https:// beginnen (http:// nur für localhost).").waitFor(T);
+});
+
+await check("Dienst-Auswahl füllt Base URL und Modell", async () => {
+  await options.reload();
+  // The mock API runs on https://localhost, which counts as a local server.
+  assertEqual(await options.locator("#provider").inputValue(), "local", "Auswahl passt zur gespeicherten URL");
+  await options.selectOption("#provider", "custom");
+  assertEqual(await options.locator("#baseUrl").inputValue(), "", "eigene URL startet leer");
+  await options.selectOption("#provider", "local");
+  assertEqual(await options.locator("#baseUrl").inputValue(), "http://localhost:8000/v1", "Base URL lokal");
+  assertEqual(await options.locator("#apiKeyLabel").textContent(), "API-Key (optional)", "Key-Feld optional");
+  await options.getByText("localhost:8000 auf diesem Rechner").waitFor(T);
+  // The test key belongs to the https mock host and must not travel to localhost.
+  await options.getByText(`Der gespeicherte Key gehört zu localhost:${server.port}`, { exact: false }).waitFor(T);
+  await options.selectOption("#provider", "openai");
+  assertEqual(await options.locator("#baseUrl").inputValue(), "https://api.openai.com/v1", "Base URL OpenAI");
+  assertEqual(await options.locator("#model").inputValue(), "whisper-test", "eigenes Modell bleibt");
+  assertEqual(await options.locator("#apiKeyLabel").textContent(), "API-Key", "Key-Feld Pflicht");
+  await options.fill("#baseUrl", "http://127.0.0.1:9000/v1");
+  assertEqual(await options.locator("#provider").inputValue(), "local", "Eingabe wählt lokalen Server");
+});
+
+await check("Lokalen Server ohne API-Key speichern", async () => {
+  await options.fill("#baseUrl", `http://localhost:${localServer.port}/v1`);
+  await options.fill("#model", "local-whisper");
+  await options.getByRole("button", { name: "Speichern" }).click();
+  await options.getByText(`Gespeichert. Audiodateien werden an localhost:${localServer.port} gesendet.`).waitFor(T);
+  await options.getByRole("button", { name: "Verbindung testen" }).click();
+  await options.getByText(/Verbindung funktioniert/).waitFor(T);
+  await setSettings();
 });
 
 await check("Verbindung testen", async () => {
@@ -324,6 +387,7 @@ if (shots) await options.screenshot({ path: join(shots, "options.png"), fullPage
 
 await context.close();
 server.stop(true);
+localServer.stop(true);
 await rm(work, { recursive: true, force: true });
 
 console.log(failures ? `\n${failures} Prüfung(en) fehlgeschlagen` : "\nAlle Prüfungen bestanden");

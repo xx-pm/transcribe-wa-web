@@ -18,6 +18,16 @@
         <h2>API-Verbindung</h2>
 
         <label class="field">
+          <span>Dienst</span>
+          <select id="provider">
+            <option value="openai">OpenAI</option>
+            <option value="local">Lokaler Server (localhost)</option>
+            <option value="custom">Eigene URL (OpenAI-kompatibel)</option>
+          </select>
+          <p class="hint" id="providerHint"></p>
+        </label>
+
+        <label class="field">
           <span>Base URL</span>
           <input id="baseUrl" type="url" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false" required />
           <p class="hint">Vollständiger API-Präfix des Anbieters. Gesendet wird an <code id="endpoint">{Base URL}/audio/transcriptions</code>.</p>
@@ -25,13 +35,13 @@
         </label>
 
         <div id="hostInfo" class="callout" hidden>
-          <p>Audiodateien werden gesendet an <strong id="hostName"></strong>.</p>
+          <p>Audiodateien werden gesendet an <strong id="hostName"></strong><span id="hostNote"></span>.</p>
           <p id="permissionState" class="perm"></p>
           <button id="grant" type="button" hidden>Zugriff freigeben</button>
         </div>
 
         <label class="field">
-          <span>API-Key</span>
+          <span id="apiKeyLabel">API-Key</span>
           <span class="input-row">
             <input id="apiKey" type="password" autocomplete="off" spellcheck="false" />
             <button id="toggleKey" type="button" aria-pressed="false">Anzeigen</button>
@@ -41,8 +51,9 @@
 
         <label class="field">
           <span>Modell-ID</span>
-          <input id="model" type="text" placeholder="z. B. whisper-1" autocomplete="off" spellcheck="false" required />
-          <p class="hint">Hängt vom Anbieter ab, etwa <code>whisper-1</code> oder <code>whisper-large-v3</code>.</p>
+          <input id="model" type="text" list="modelSuggestions" placeholder="z. B. whisper-1" autocomplete="off" spellcheck="false" required />
+          <datalist id="modelSuggestions"></datalist>
+          <p class="hint" id="modelHint">Hängt vom Anbieter ab, etwa <code>whisper-1</code> oder <code>whisper-large-v3</code>.</p>
         </label>
 
         <details>

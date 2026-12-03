@@ -95,7 +95,7 @@ export function describeError(info: ErrorInfo): ErrorPresentation {
   switch (info.code) {
     case "NOT_CONFIGURED":
       return {
-        message: "Bitte zuerst Base URL, API-Key und Modell-ID in den Einstellungen hinterlegen.",
+        message: "Bitte zuerst den Transkriptionsdienst in den Einstellungen einrichten.",
         action: "open-settings",
         actionLabel: "Einstellungen öffnen",
       };

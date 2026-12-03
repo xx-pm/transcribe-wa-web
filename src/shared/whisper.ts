@@ -4,7 +4,7 @@
  * returns the transcript in that language.
  */
 import { type ErrorInfo, TranscriptionError } from "./errors";
-import { transcriptionEndpoint } from "./settings";
+import { apiHost, isLocalBaseUrl, transcriptionEndpoint } from "./settings";
 
 export interface TranscribeParams {
   baseUrl: string;
@@ -37,7 +37,8 @@ export async function transcribe(params: TranscribeParams): Promise<string> {
     try {
       response = await fetchImpl(transcriptionEndpoint(params.baseUrl), {
         method: "POST",
-        headers: { Authorization: `Bearer ${params.apiKey}` },
+        // Local servers often run without a key; an empty Bearer token would confuse some of them.
+        headers: params.apiKey ? { Authorization: `Bearer ${params.apiKey}` } : {},
         body: form,
         signal: controller.signal,
         credentials: "omit",
@@ -47,7 +48,12 @@ export async function transcribe(params: TranscribeParams): Promise<string> {
       if (timedOut) throw new TranscriptionError({ code: "TIMEOUT" });
       throw new TranscriptionError({
         code: "NETWORK",
-        detail: error instanceof Error ? error.message : String(error),
+        // A refused connection to localhost almost always means the server is not running.
+        detail: isLocalBaseUrl(params.baseUrl)
+          ? `Unter ${apiHost(params.baseUrl)} antwortet kein Server. Läuft der lokale Whisper-Server?`
+          : error instanceof Error
+            ? error.message
+            : String(error),
       });
     }
 

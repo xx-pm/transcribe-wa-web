@@ -30,6 +30,22 @@ const base = {
 };
 
 describe("transcribe", () => {
+  test("sends no Authorization header without a key (local server)", async () => {
+    const { calls, fetchImpl } = captureFetch(Response.json({ text: "Hallo" }));
+    await transcribe({ ...base, apiKey: "", baseUrl: "http://localhost:8000/v1", fetchImpl });
+    expect(calls[0]!.url).toBe("http://localhost:8000/v1/audio/transcriptions");
+    expect(calls[0]!.init.headers).toEqual({});
+  });
+
+  test("a refused local connection points to the local server", async () => {
+    const fetchImpl = (async () => {
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch;
+    const info = await errorOf(transcribe({ ...base, apiKey: "", baseUrl: "http://localhost:8000/v1", fetchImpl }));
+    expect(info.code).toBe("NETWORK");
+    expect(info.detail).toContain("localhost:8000");
+  });
+
   test("posts multipart form with file, model and response_format to {baseUrl}/audio/transcriptions", async () => {
     const { calls, fetchImpl } = captureFetch(Response.json({ text: " Hallo Welt " }));
     const text = await transcribe({ ...base, baseUrl: "https://api.example.com/v1/", fetchImpl });

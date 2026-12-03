@@ -28,6 +28,62 @@ export const DEFAULT_SETTINGS: Settings = {
 
 const STORAGE_KEY = "settings";
 
+/** Preset services in the settings dropdown. "custom" means any other OpenAI-compatible URL. */
+export type ProviderId = "openai" | "local" | "custom";
+
+export interface ProviderPreset {
+  id: Exclude<ProviderId, "custom">;
+  label: string;
+  baseUrl: string;
+  defaultModel: string;
+  models: string[];
+}
+
+export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
+  {
+    id: "openai",
+    label: "OpenAI",
+    baseUrl: "https://api.openai.com/v1",
+    defaultModel: "whisper-1",
+    models: ["whisper-1", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"],
+  },
+  {
+    // Speaches (formerly faster-whisper-server) listens on port 8000 by default.
+    id: "local",
+    label: "Lokaler Server (localhost)",
+    baseUrl: "http://localhost:8000/v1",
+    defaultModel: "Systran/faster-whisper-small",
+    models: ["Systran/faster-whisper-small", "Systran/faster-whisper-medium", "Systran/faster-whisper-large-v3"],
+  },
+];
+
+/**
+ * Hosts reachable over plain http. Traffic to them never leaves the machine,
+ * so they also need no API key. Must stay in sync with the http entries in
+ * the manifest's optional_host_permissions.
+ */
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+export function isLocalBaseUrl(baseUrl: string): boolean {
+  try {
+    return LOOPBACK_HOSTS.has(new URL(baseUrl.trim()).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** Which dropdown entry a stored Base URL belongs to. */
+export function providerFor(baseUrl: string): ProviderId {
+  const normalized = baseUrl.trim().replace(/\/+$/, "");
+  if (!normalized) return "custom";
+  if (normalized === PROVIDER_PRESETS[0]?.baseUrl) return "openai";
+  return isLocalBaseUrl(normalized) ? "local" : "custom";
+}
+
+export function presetById(id: ProviderId): ProviderPreset | undefined {
+  return PROVIDER_PRESETS.find((preset) => preset.id === id);
+}
+
 export type BaseUrlValidation = { ok: true; url: URL } | { ok: false; reason: string };
 
 export function validateBaseUrl(input: string): BaseUrlValidation {
@@ -39,8 +95,9 @@ export function validateBaseUrl(input: string): BaseUrlValidation {
   } catch {
     return { ok: false, reason: "Die Base URL ist keine gültige Adresse." };
   }
-  if (url.protocol !== "https:") {
-    return { ok: false, reason: "Die Base URL muss mit https:// beginnen." };
+  const isLoopbackHttp = url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname);
+  if (url.protocol !== "https:" && !isLoopbackHttp) {
+    return { ok: false, reason: "Die Base URL muss mit https:// beginnen (http:// nur für localhost)." };
   }
   if (url.username || url.password) {
     return { ok: false, reason: "Die Base URL darf keine Zugangsdaten enthalten." };
@@ -66,10 +123,15 @@ export function apiHost(baseUrl: string): string {
   return new URL(baseUrl.trim()).host;
 }
 
+/** Local servers usually run without authentication; remote services need a key. */
+export function requiresApiKey(baseUrl: string): boolean {
+  return !isLocalBaseUrl(baseUrl);
+}
+
 export function isConfigured(settings: Settings): boolean {
   return (
     validateBaseUrl(settings.baseUrl).ok &&
-    settings.apiKey.trim().length > 0 &&
+    (settings.apiKey.trim().length > 0 || !requiresApiKey(settings.baseUrl)) &&
     settings.model.trim().length > 0
   );
 }
