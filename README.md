@@ -102,7 +102,7 @@ Der Zugriff auf die Audiodatei nutzt interne Module von WhatsApp Web. Diese kön
 2. Öffnen Sie in WhatsApp Web die Entwicklertools (`⌥⌘I`), Tab **Console**, und filtern Sie nach `[WVT]`.
 3. Klicken Sie **„Transkribieren“**, **ohne** die Nachricht vorher abzuspielen. Es darf nichts hörbar sein.
    Schon beim Öffnen des Chats sollte `[WVT] … Nachrichten geprüft: N Sprachnachricht(en) …` erscheinen. Steht dort 0, obwohl der Chat Sprachnachrichten enthält, findet die Erweiterung die Nachrichten nicht in WhatsApps Speicher.
-4. Erwartet wird `[WVT] audio retrieved via download-manager (… bytes)` oder `via cached-media-blob`. Danach muss das Transkript unter der richtigen Nachricht stehen.
+4. Erwartet wird `[WVT] audio retrieved via download-manager (… bytes)`, `via cached-media-blob` oder `via direct-decrypt`. Beim letzten Weg holt die Erweiterung die verschlüsselte Datei selbst von WhatsApps Medienserver (`mmg.whatsapp.net`), entschlüsselt sie im Browser und prüft sie gegen die Prüfsummen der Nachricht. Danach muss das Transkript unter der richtigen Nachricht stehen.
 5. Wiederholen Sie das mit einer zweiten, inhaltlich anderen Sprachnachricht. Beide Texte müssen zur jeweiligen Nachricht gehören.
 
 Ist die Datei nicht eindeutig abrufbar, meldet die Erweiterung das an der Nachricht. In der Konsole steht dann `[WVT] audio retrieval failed …` mit dem Grund. In diesem Fall hilft der manuelle Rückfallweg (unten). Die Anpassung gehört in `src/whatsapp/`.
