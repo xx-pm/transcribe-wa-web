@@ -4,12 +4,10 @@
  */
 import { bytesToBase64, convertToWav } from "../shared/audio";
 import { type ErrorInfo, describeError, formatFileSize } from "../shared/errors";
-import { applyI18n, t } from "../shared/i18n";
+import { applyI18n, resolveLanguage, setLanguage, t } from "../shared/i18n";
 import { renderMarkdown } from "../shared/markdown";
 import { callBackground } from "../shared/messages";
 import { type MessageState, TranscriptionController } from "../content/controller";
-
-applyI18n();
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -187,6 +185,13 @@ $("openTab").addEventListener("click", () => {
 });
 
 async function init(): Promise<void> {
+  try {
+    const stored = (await chrome.storage.local.get("settings")).settings as { language?: string } | undefined;
+    setLanguage(resolveLanguage(stored?.language));
+  } catch {
+    // Storage unavailable: keep the browser language.
+  }
+  applyI18n();
   const config = $<HTMLParagraphElement>("config");
   try {
     const upload = await callBackground({ type: "preflight" });

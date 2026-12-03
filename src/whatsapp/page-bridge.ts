@@ -9,7 +9,6 @@
  * Field and module names follow the open-source projects wa-js and
  * whatsapp-web.js.
  */
-import { t } from "../shared/i18n";
 import { findPlayedAudio, findRowByMessageId } from "./dom";
 import { decryptMedia, mediaUrl } from "./media-crypto";
 import {
@@ -130,7 +129,7 @@ const LEGACY_ID = /^(true|false)_/;
 function findMessages(dataId: string): Loose[] {
   const store = msgStore();
   if (!store || typeof store.get !== "function") {
-    throw new BridgeFailure("unavailable", t("detail.storeMissing"));
+    throw new BridgeFailure("unavailable", "message store not found");
   }
 
   if (LEGACY_ID.test(dataId)) {
@@ -404,7 +403,7 @@ async function fetchAudio(messageId: string): Promise<FetchAudioResult> {
   try {
     const found = findMessages(messageId);
     if (found.length > 1) {
-      throw new BridgeFailure("ambiguous", t("detail.duplicateIds", { count: found.length }));
+      throw new BridgeFailure("ambiguous", `${found.length} messages with this id in the open chat`);
     }
     msg = found[0] ?? null;
   } catch (error) {
@@ -420,7 +419,7 @@ async function fetchAudio(messageId: string): Promise<FetchAudioResult> {
       try {
         const buffer = await strategy.run(msg, messageId);
         if (buffer && buffer.byteLength > 0) return { buffer, mimeType, strategy: strategy.name };
-        failures.push(`${strategy.name}: ${t("detail.strategyUnavailable")}`);
+        failures.push(`${strategy.name}: no data`);
       } catch (error) {
         if (!(error instanceof Unavailable)) console.warn(`[WVT] ${strategy.name} threw`, error);
         failures.push(`${strategy.name}: ${error instanceof Error ? error.message : String(error)}`);

@@ -15,9 +15,13 @@ import {
   hostPermissionPattern,
   isConfigured,
   isLocalBaseUrl,
+  isSummaryConfigured,
   providerFor,
+  requiredHostPatterns,
   requiresApiKey,
   sanitizeSettings,
+  summaryConnection,
+  transcriptionConnection,
   transcriptionEndpoint,
   validateBaseUrl,
 } from "../../src/shared/settings";
@@ -66,9 +70,11 @@ describe("settings", () => {
     expect(providerFor("http://localhost:9000/v1")).toBe("local");
     expect(providerFor("https://api.groq.com/openai/v1")).toBe("custom");
     expect(providerFor("")).toBe("custom");
-    for (const preset of PROVIDER_PRESETS) {
-      expect(validateBaseUrl(preset.baseUrl).ok).toBe(true);
-      expect(preset.models).toContain(preset.defaultModel);
+    expect(providerFor("https://openrouter.ai/api/v1/")).toBe("openrouter");
+    for (const preset of Object.values(PROVIDER_PRESETS)) {
+      if (preset.id !== "custom") expect(validateBaseUrl(preset.baseUrl).ok).toBe(true);
+      if (preset.defaultModel) expect(preset.models).toContain(preset.defaultModel);
+      if (preset.defaultSummaryModel) expect(preset.summaryModels).toContain(preset.defaultSummaryModel);
     }
   });
 
@@ -82,11 +88,42 @@ describe("settings", () => {
     expect(hostPermissionPattern("https://api.example.com:8443/v1")).toBe("https://api.example.com/*");
   });
 
-  test("isConfigured needs url, key and model", () => {
+  test("isConfigured needs url, key and model of the chosen connection", () => {
     const s = sanitizeSettings({ baseUrl: "https://a.example/v1", apiKey: "k", model: "m" });
+    expect(s.transcription.provider).toBe("custom");
     expect(isConfigured(s)).toBe(true);
-    expect(isConfigured({ ...s, model: " " })).toBe(false);
-    expect(isConfigured({ ...s, apiKey: "" })).toBe(false);
+    expect(isConfigured({ ...s, transcription: { provider: "custom", model: " " } })).toBe(false);
+    expect(isConfigured({ ...s, connections: { ...s.connections, custom: { baseUrl: "https://a.example/v1", apiKey: "" } } })).toBe(false);
+    // Another provider's key does not help.
+    expect(isConfigured({ ...s, transcription: { provider: "openai", model: "whisper-1" } })).toBe(false);
+  });
+
+  test("transcription and summary can use different connections", () => {
+    const s = sanitizeSettings({
+      version: 2,
+      connections: { local: { baseUrl: "http://localhost:8000/v1" }, openrouter: { apiKey: "or-key", baseUrl: "https://evil.example" } },
+      transcription: { provider: "local", model: "Systran/faster-whisper-small" },
+      summary: { provider: "openrouter", model: "openai/gpt-6-luna" },
+    });
+    // Hosted services keep their fixed base URL.
+    expect(s.connections.openrouter.baseUrl).toBe("https://openrouter.ai/api/v1");
+    expect(isConfigured(s)).toBe(true);
+    expect(isSummaryConfigured(s)).toBe(true);
+    expect(transcriptionConnection(s).baseUrl).toBe("http://localhost:8000/v1");
+    expect(summaryConnection(s)?.apiKey).toBe("or-key");
+    expect(requiredHostPatterns(s)).toEqual(["http://localhost/*", "https://openrouter.ai/*"]);
+    const off = { ...s, summary: { provider: "off" as const, model: "" } };
+    expect(isSummaryConfigured(off)).toBe(false);
+    expect(requiredHostPatterns(off)).toEqual(["http://localhost/*"]);
+  });
+
+  test("migrates settings from 0.4 and earlier", () => {
+    const s = sanitizeSettings({ baseUrl: "https://api.openai.com/v1", apiKey: "sk-old", model: "whisper-1", summaryModel: "gpt-6-luna" });
+    expect(s.transcription).toEqual({ provider: "openai", model: "whisper-1" });
+    expect(s.summary).toEqual({ provider: "openai", model: "gpt-6-luna" });
+    expect(s.connections.openai.apiKey).toBe("sk-old");
+    expect(s.connections.local.baseUrl).toBe("http://localhost:8000/v1");
+    expect(s.language).toBe("auto");
   });
 
   test("sanitize clamps numbers and falls back to defaults", () => {

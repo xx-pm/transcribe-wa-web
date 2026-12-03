@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type BrowserContext, type Page, chromium } from "playwright";
 import { type Language, language, setLanguage, t } from "../../src/shared/i18n";
+import { PROVIDER_IDS, sanitizeSettings } from "../../src/shared/settings";
 
 const root = join(import.meta.dir, "../..");
 const work = await mkdtemp(join(tmpdir(), "wvt-e2e-"));
@@ -159,18 +160,28 @@ if (process.env.DEBUG) {
   context.on("page", (p) => p.on("console", (m) => console.log(`    [page] ${m.text()}`)));
 }
 
+/** Settings in the 0.4 shape (one service), converted like the extension migrates them. */
 async function setSettings(overrides: Record<string, unknown> = {}): Promise<void> {
-  const settings = { baseUrl: apiBase, apiKey: "sk-good", model: "whisper-test", summaryModel: "summary-test", uploadFormat: "original", maxFileSizeMb: 25, timeoutSec: 10, ...overrides };
-  // Mirrors saveSettings(): API key in extension-origin IndexedDB, rest in storage.local.
-  await worker!.evaluate(async ({ apiKey, ...rest }) => {
-    await chrome.storage.local.set({ settings: rest });
+  const legacy = { baseUrl: apiBase, apiKey: "sk-good", model: "whisper-test", summaryModel: "summary-test", uploadFormat: "original", maxFileSizeMb: 25, timeoutSec: 10, ...overrides };
+  const settings = sanitizeSettings(legacy as Parameters<typeof sanitizeSettings>[0]);
+  const keys = Object.fromEntries(PROVIDER_IDS.map((id) => [`apiKey:${id}`, settings.connections[id].apiKey]));
+  const stored = {
+    ...settings,
+    version: 2,
+    connections: Object.fromEntries(PROVIDER_IDS.map((id) => [id, { baseUrl: settings.connections[id].baseUrl }])),
+  };
+  // Mirrors saveSettings(): API keys in extension-origin IndexedDB, rest in storage.local.
+  await worker!.evaluate(async ({ stored, keys }) => {
+    await chrome.storage.local.set({ settings: stored });
     await new Promise<void>((resolve, reject) => {
       const open = indexedDB.open("wvt-secrets", 1);
       open.onupgradeneeded = () => open.result.createObjectStore("secrets");
       open.onerror = () => reject(open.error);
       open.onsuccess = () => {
         const tx = open.result.transaction("secrets", "readwrite");
-        tx.objectStore("secrets").put(apiKey, "apiKey");
+        const store = tx.objectStore("secrets");
+        store.clear();
+        for (const [name, value] of Object.entries(keys)) if (value) store.put(value, name);
         tx.oncomplete = () => {
           open.result.close();
           resolve();
@@ -178,7 +189,7 @@ async function setSettings(overrides: Record<string, unknown> = {}): Promise<voi
         tx.onerror = () => reject(tx.error);
       };
     });
-  }, settings);
+  }, { stored, keys });
 }
 
 // ---------- tiny test harness ----------
@@ -414,6 +425,9 @@ const options = await context.newPage();
 await options.goto(`chrome-extension://${extensionId}/options.html`);
 
 await check("Seiten sind vollständig übersetzt", async () => {
+  // Both pages load their settings before they translate; wait until they have.
+  await options.locator("h1").getByText(t("appName"), { exact: true }).waitFor(T);
+  await popup.locator("h1").getByText(t("popup.title"), { exact: true }).waitFor(T);
   for (const target of [options, popup]) {
     const result = await target.evaluate(() => ({
       lang: document.documentElement.lang,
@@ -436,10 +450,30 @@ await check("Content Script kann den API-Key nicht lesen", async () => {
   assertEqual(leaked, false, "Schlüssel-DB im Seiten-Origin sichtbar");
 });
 
+/** A text in the other UI language, for the language switch. */
+/** Connections are collapsed rows; open one before filling its fields. */
+async function openConnection(id: string): Promise<void> {
+  const toggle = options.locator(`#toggle-${id}`);
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
+
+function inOtherLanguage<T>(read: () => T): T {
+  const current = language();
+  setLanguage(current === "de" ? "en" : "de");
+  try {
+    return read();
+  } finally {
+    setLanguage(current);
+  }
+}
+
 await check("Zeigt Ziel-Host und Freigabestatus", async () => {
   await options.locator("#hostName").getByText(`localhost:${server.port}`).waitFor(T);
-  await options.getByText(t("options.permissionGranted")).waitFor(T);
-  assertEqual(await options.locator("#apiKey").inputValue(), "", "API-Key wird nicht im Feld angezeigt");
+  await options.locator("#permissionState").getByText(t("options.permissionGranted")).waitFor(T);
+  await options.locator("#summaryHostName").getByText(`localhost:${server.port}`).waitFor(T);
+  assertEqual(await options.locator("#key-local").inputValue(), "", "API-Key wird nicht im Feld angezeigt");
+  assertEqual(await options.locator("#transcriptionProvider").inputValue(), "local", "Dienst der Transkription");
+  assertEqual(await options.locator("#summaryProvider").inputValue(), "local", "Dienst der Zusammenfassung");
 });
 
 await check("Speichern mit Freigabe des API-Hosts", async () => {
@@ -449,35 +483,46 @@ await check("Speichern mit Freigabe des API-Hosts", async () => {
 });
 
 await check("Speichern validiert https", async () => {
-  await options.fill("#baseUrl", "http://insecure.example.com/v1");
+  await openConnection("custom");
+  await options.fill("#url-custom", "http://insecure.example.com/v1");
+  await options.fill("#key-custom", "sk-custom");
+  await options.selectOption("#transcriptionProvider", "custom");
   await options.getByRole("button", { name: t("options.save") }).click();
   await options.getByText(t("url.https")).waitFor(T);
 });
 
-await check("Dienst-Auswahl füllt Base URL und Modell", async () => {
+await check("Zugänge getrennt von der Modellwahl", async () => {
   await options.reload();
-  // The mock API runs on https://localhost, which counts as a local server.
-  assertEqual(await options.locator("#provider").inputValue(), "local", "Auswahl passt zur gespeicherten URL");
-  await options.selectOption("#provider", "custom");
-  assertEqual(await options.locator("#baseUrl").inputValue(), "", "eigene URL startet leer");
-  await options.selectOption("#provider", "local");
-  assertEqual(await options.locator("#baseUrl").inputValue(), "http://localhost:8000/v1", "Base URL lokal");
-  assertEqual(await options.locator("#apiKeyLabel").textContent(), t("options.apiKeyOptional"), "Key-Feld optional");
-  await options.getByText(`localhost:8000${t("options.hostLocalNote")}`).waitFor(T);
-  // The test key belongs to the https mock host and must not travel to localhost.
-  await options.getByText(t("options.keyOtherHost", { host: `localhost:${server.port}` })).waitFor(T);
-  await options.selectOption("#provider", "openai");
-  assertEqual(await options.locator("#baseUrl").inputValue(), "https://api.openai.com/v1", "Base URL OpenAI");
+  assertEqual(await options.locator("#keyLabel-local").textContent(), t("options.apiKeyOptional"), "lokaler Key optional");
+  assertEqual(await options.locator("#keyLabel-openai").textContent(), t("options.apiKey"), "OpenAI-Key Pflicht");
+  const openaiLabel = await options.locator('#transcriptionProvider option[value="openai"]').textContent();
+  assertEqual(openaiLabel, t("options.providerNotReady", { provider: "OpenAI" }), "OpenAI ohne Key markiert");
+  await options.selectOption("#transcriptionProvider", "openai");
   assertEqual(await options.locator("#model").inputValue(), "whisper-test", "eigenes Modell bleibt");
-  assertEqual(await options.locator("#apiKeyLabel").textContent(), t("options.apiKey"), "Key-Feld Pflicht");
-  await options.fill("#baseUrl", "http://127.0.0.1:9000/v1");
-  assertEqual(await options.locator("#provider").inputValue(), "local", "Eingabe wählt lokalen Server");
+  // OpenRouter only for summaries: preset model fills in, transcription stays untouched.
+  assertEqual(await options.locator('[data-provider="openrouter"] .badge').textContent(), t("options.statusMissing"), "OpenRouter noch nicht eingerichtet");
+  await openConnection("openrouter");
+  await options.fill("#key-openrouter", "or-test");
+  assertEqual(await options.locator('[data-provider="openrouter"] .badge').textContent(), t("options.statusReady"), "OpenRouter bereit");
+  await options.fill("#summaryModel", "");
+  await options.selectOption("#summaryProvider", "openrouter");
+  assertEqual(await options.locator("#summaryModel").inputValue(), "openai/gpt-6-luna", "OpenRouter-Modell");
+  await options.locator("#summaryHostName").getByText("openrouter.ai").waitFor(T);
+  // The saved key belongs to the https mock host and must not travel to another local port.
+  await openConnection("local");
+  await options.fill("#url-local", "http://localhost:8000/v1");
+  await options.getByText(t("options.keyOtherHost", { host: `localhost:${server.port}` })).waitFor(T);
+  await options.selectOption("#summaryProvider", "off");
+  assertEqual(await options.locator("#summaryFields").isVisible(), false, "Felder bei Aus verborgen");
 });
 
 await check("Lokalen Server ohne API-Key speichern", async () => {
-  await options.fill("#baseUrl", `http://localhost:${localServer.port}/v1`);
+  await options.reload();
+  await openConnection("local");
+  await options.fill("#url-local", `http://localhost:${localServer.port}/v1`);
+  await options.selectOption("#transcriptionProvider", "local");
   await options.fill("#model", "local-whisper");
-  await options.fill("#summaryModel", ""); // the local stand-in transcribes only
+  await options.selectOption("#summaryProvider", "off"); // the local stand-in transcribes only
   await options.getByRole("button", { name: t("options.save") }).click();
   await options.getByText(t("options.saved", { host: `localhost:${localServer.port}` })).waitFor(T);
   await options.getByRole("button", { name: t("options.test") }).click();
@@ -492,7 +537,31 @@ await check("Verbindung testen prüft auch die Zusammenfassung", async () => {
   await options.getByText(t("options.testOk")).waitFor(T);
 });
 
-if (shots) await options.screenshot({ path: join(shots, "options.png"), fullPage: true });
+// Before the language switch, so the screenshot shows the run's language.
+if (shots) {
+  await options.screenshot({ path: join(shots, "options.png"), fullPage: true });
+  await openConnection("openai");
+  await options.screenshot({ path: join(shots, "options-connection.png"), fullPage: true });
+  await options.emulateMedia({ colorScheme: "dark" });
+  await options.waitForTimeout(400); // let the color transitions finish
+  await options.screenshot({ path: join(shots, "options-dark.png"), fullPage: true });
+  await options.emulateMedia({ colorScheme: "light" });
+  await options.locator("#toggle-openai").click();
+}
+
+await check("Sprache lässt sich in den Einstellungen umstellen", async () => {
+  const other = language() === "de" ? "en" : "de";
+  await options.selectOption("#language", other);
+  await options.getByRole("button", { name: t("options.save") }).click();
+  const heading = inOtherLanguage(() => t("appName"));
+  await options.locator("h1").getByText(heading, { exact: true }).waitFor(T);
+  await options.getByText(inOtherLanguage(() => t("options.saved", { host: `localhost:${server.port}` }))).waitFor(T);
+  await page.reload();
+  await ui(page, "AAAA1").getByRole("button", { name: inOtherLanguage(() => t("transcribe")) }).waitFor(T);
+  await setSettings();
+  await page.reload();
+  await ui(page, "AAAA1").getByRole("button", { name: t("transcribe") }).waitFor(T);
+});
 
 await context.close();
 server.stop(true);

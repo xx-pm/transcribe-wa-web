@@ -4,6 +4,7 @@
  */
 import { bytesToBase64, convertToWav } from "../shared/audio";
 import type { ErrorAction } from "../shared/errors";
+import { setLanguage } from "../shared/i18n";
 import { callBackground } from "../shared/messages";
 import { createWhatsAppAudioSource } from "../whatsapp/audio-source";
 import {
@@ -184,6 +185,16 @@ function scheduleScan(): void {
   }, SCAN_DELAY_MS);
 }
 
-new MutationObserver(scheduleScan).observe(document.body, { childList: true, subtree: true });
-window.addEventListener("resize", scheduleScan);
-scheduleScan();
+async function start(): Promise<void> {
+  // The language chosen in the settings; storage may be closed to content scripts, so ask the worker.
+  try {
+    setLanguage(await callBackground({ type: "uiLanguage" }));
+  } catch {
+    // Keep the browser language.
+  }
+  new MutationObserver(scheduleScan).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener("resize", scheduleScan);
+  scheduleScan();
+}
+
+void start();
