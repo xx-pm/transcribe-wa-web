@@ -16,6 +16,8 @@ function deferred<T>() {
 function setup(overrides: Partial<TranscriptionDeps> = {}, config: Partial<UploadConfig> = {}) {
   const uploads: UploadRequest[] = [];
   const pendingUploads = new Map<string, ReturnType<typeof deferred<string>>>();
+  const summaries: { key: string; transcript: string }[] = [];
+  const pendingSummaries = new Map<string, ReturnType<typeof deferred<string>>>();
   const deps: TranscriptionDeps = {
     preflight: async () => ({ uploadFormat: "original", maxFileSizeBytes: 1024, apiHost: "api.example.com", ...config }),
     fetchAudio: async (id) => ({ data: new TextEncoder().encode(`audio:${id}`).buffer as ArrayBuffer, mimeType: "audio/ogg; codecs=opus" }),
@@ -26,9 +28,15 @@ function setup(overrides: Partial<TranscriptionDeps> = {}, config: Partial<Uploa
       pendingUploads.set(request.requestKey, d);
       return d.promise;
     },
+    summarize: (key, transcript) => {
+      summaries.push({ key, transcript });
+      const d = deferred<string>();
+      pendingSummaries.set(key, d);
+      return d.promise;
+    },
     ...overrides,
   };
-  return { controller: new TranscriptionController(deps), uploads, pendingUploads };
+  return { controller: new TranscriptionController(deps), uploads, pendingUploads, summaries, pendingSummaries };
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -74,7 +82,7 @@ describe("TranscriptionController", () => {
     expect(uploads[0]).toMatchObject({ mimeType: "audio/wav", filename: "voice-message.wav", isConvertedWav: true });
     pendingUploads.get("msg-a")!.reject(new TranscriptionError({ code: "UNSUPPORTED_FORMAT" }));
     await run;
-    expect(controller.get("msg-a")).toEqual({ status: "error", error: { code: "UNSUPPORTED_FORMAT", wavTried: true } });
+    expect(controller.get("msg-a")).toEqual({ status: "error", error: { code: "UNSUPPORTED_FORMAT", wavTried: true }, summarize: false });
   });
 
   test("files above the limit are rejected before upload", async () => {
@@ -112,5 +120,67 @@ describe("TranscriptionController", () => {
     pendingUploads.get("msg-a")!.resolve("x");
     await run;
     expect(seen).toEqual(["msg-a:loading", "msg-a:done"]);
+  });
+
+  test("summarize transcribes first, then summarises the transcript", async () => {
+    const { controller, uploads, pendingUploads, summaries, pendingSummaries } = setup();
+    const run = controller.start("msg-a", { summarize: true });
+    await flush();
+    expect(controller.get("msg-a")).toEqual({ status: "loading", phase: "transcribe" });
+    pendingUploads.get("msg-a")!.resolve("Komm um acht.");
+    await flush();
+    expect(controller.get("msg-a")).toEqual({ status: "loading", phase: "summarize", text: "Komm um acht." });
+    expect(summaries).toEqual([{ key: "msg-a", transcript: "Komm um acht." }]);
+    pendingSummaries.get("msg-a")!.resolve("Treffen um **20 Uhr**.");
+    await run;
+    expect(uploads).toHaveLength(1);
+    expect(controller.get("msg-a")).toEqual({ status: "done", text: "Komm um acht.", summary: "Treffen um **20 Uhr**." });
+  });
+
+  test("summarising an existing transcript does not upload the audio again", async () => {
+    const { controller, uploads, pendingUploads, pendingSummaries } = setup();
+    const first = controller.start("msg-a");
+    await flush();
+    pendingUploads.get("msg-a")!.resolve("Text");
+    await first;
+    expect(controller.start("msg-a")).toBeNull();
+    const second = controller.start("msg-a", { summarize: true });
+    expect(controller.start("msg-a", { summarize: true })).toBeNull();
+    pendingSummaries.get("msg-a")!.resolve("Kurz");
+    await second;
+    expect(uploads).toHaveLength(1);
+    expect(controller.get("msg-a")).toEqual({ status: "done", text: "Text", summary: "Kurz" });
+    expect(controller.start("msg-a", { summarize: true })).toBeNull();
+  });
+
+  test("a failed summary keeps the transcript and retries only the summary", async () => {
+    const { controller, uploads, pendingUploads, summaries, pendingSummaries } = setup();
+    const run = controller.start("msg-a", { summarize: true });
+    await flush();
+    pendingUploads.get("msg-a")!.resolve("Text");
+    await flush();
+    pendingSummaries.get("msg-a")!.reject(new TranscriptionError({ code: "MODEL_NOT_FOUND" }));
+    await run;
+    expect(controller.get("msg-a")).toEqual({
+      status: "error",
+      error: { code: "MODEL_NOT_FOUND", stage: "summary" },
+      text: "Text",
+      summarize: true,
+    });
+    const retry = controller.start("msg-a", { summarize: true });
+    pendingSummaries.get("msg-a")!.resolve("Kurz");
+    await retry;
+    expect(uploads).toHaveLength(1);
+    expect(summaries).toHaveLength(2);
+    expect(controller.get("msg-a")).toMatchObject({ status: "done", summary: "Kurz" });
+  });
+
+  test("a failed transcription remembers that a summary was asked for", async () => {
+    const { controller, pendingUploads } = setup();
+    const run = controller.start("msg-a", { summarize: true });
+    await flush();
+    pendingUploads.get("msg-a")!.reject(new TranscriptionError({ code: "RATE_LIMITED" }));
+    await run;
+    expect(controller.get("msg-a")).toEqual({ status: "error", error: { code: "RATE_LIMITED" }, summarize: true });
   });
 });

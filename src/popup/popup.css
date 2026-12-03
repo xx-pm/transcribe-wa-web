@@ -26,7 +26,19 @@ h1 { font-size: 16px; margin: 0; }
 .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
 #result { padding: 14px; display: grid; gap: 10px; }
-.result-actions { justify-content: flex-end; }
+.result-actions { justify-content: flex-end; align-items: center; }
+.result-label { margin-right: auto; }
+#summary:not([hidden]) + .transcript { border-top: 1px solid var(--border); padding-top: 10px; color: var(--muted); }
+
+.md { line-height: 1.5; overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md h3, .md h4, .md h5 { font-size: 13.5px; margin: 12px 0 4px; }
+.md p { margin: 0 0 8px; }
+.md ul, .md ol { margin: 0 0 8px; padding-inline-start: 20px; }
+.md li { margin: 2px 0; }
+.md code { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; background: var(--accent-tint); padding: 0 3px; border-radius: 3px; }
+.md hr { border: none; border-top: 1px solid var(--border); margin: 10px 0; }
 
 #error { display: grid; gap: 6px; }
 #error .hint { color: inherit; opacity: 0.85; overflow-wrap: anywhere; }

@@ -23,7 +23,7 @@ async function sh(cmd: string[]): Promise<void> {
   if ((await proc.exited) !== 0) throw new Error(`${cmd[0]} failed: ${await new Response(proc.stderr).text()}`);
 }
 
-const MEDIA = { a: 440, b: 550, slow: 660, c: 770, hang: 880, rate: 990 } as const;
+const MEDIA = { a: 440, b: 550, slow: 660, c: 770, hang: 880, rate: 990, summ: 1100 } as const;
 type Label = keyof typeof MEDIA;
 const mediaByHash = new Map<string, Label>();
 for (const [label, freq] of Object.entries(MEDIA)) {
@@ -40,7 +40,10 @@ await sh([
 
 // ---------- mock transcription API ----------
 const uploads: string[] = [];
+const chatCalls: string[] = [];
 const serverMode = { rejectOgg: false };
+// Markdown answer with an HTML injection attempt that must stay visible text.
+const SUMMARY_MD = "Kurz gesagt: **Treffen** um 20 Uhr.\n\n### Zu tun\n- Brot kaufen\n- <img src=x onerror=alert(1)>\n";
 const server = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
@@ -48,6 +51,14 @@ const server = Bun.serve({
   idleTimeout: 60,
   async fetch(req) {
     const url = new URL(req.url);
+    if (req.method === "POST" && url.pathname === "/v1/chat/completions") {
+      if (req.headers.get("authorization") !== "Bearer sk-good") return Response.json({ error: { message: "Incorrect API key provided" } }, { status: 401 });
+      const body = (await req.json()) as { model: string; messages: { role: string; content: string }[] };
+      if (body.model !== "summary-test") return Response.json({ error: { message: `The model ${body.model} does not exist` } }, { status: 404 });
+      const transcript = body.messages.at(-1)?.content ?? "";
+      chatCalls.push(transcript.match(/Transkript \w+|WAV-Transkript|Hallo/)?.[0] ?? "?");
+      return Response.json({ choices: [{ message: { role: "assistant", content: SUMMARY_MD } }] });
+    }
     if (req.method !== "POST" || url.pathname !== "/v1/audio/transcriptions") return new Response("Not Found", { status: 404 });
     if (req.headers.get("authorization") !== "Bearer sk-good") {
       return Response.json({ error: { message: "Incorrect API key provided" } }, { status: 401 });
@@ -129,7 +140,7 @@ if (process.env.DEBUG) {
 }
 
 async function setSettings(overrides: Record<string, unknown> = {}): Promise<void> {
-  const settings = { baseUrl: apiBase, apiKey: "sk-good", model: "whisper-test", uploadFormat: "original", maxFileSizeMb: 25, timeoutSec: 10, ...overrides };
+  const settings = { baseUrl: apiBase, apiKey: "sk-good", model: "whisper-test", summaryModel: "summary-test", uploadFormat: "original", maxFileSizeMb: 25, timeoutSec: 10, ...overrides };
   // Mirrors saveSettings(): API key in extension-origin IndexedDB, rest in storage.local.
   await worker!.evaluate(async ({ apiKey, ...rest }) => {
     await chrome.storage.local.set({ settings: rest });
@@ -191,7 +202,7 @@ await check("Button erscheint nur bei Sprachnachrichten", async () => {
 await check("Button sitzt bündig unter der Sprechblase", async () => {
   for (const [suffix, side] of [["AAAA1", "left"], ["BBBB2", "right"]] as const) {
     const bubble = await row(page, suffix).locator(".bubble").boundingBox();
-    const button = await ui(page, suffix).getByRole("button", { name: "Transkribieren" }).boundingBox();
+    const button = await ui(page, suffix).locator(".row").boundingBox(); // both buttons as a group
     if (!bubble || !button) throw new Error(`keine Box für ${suffix}`);
     const delta = side === "left" ? button.x - bubble.x : bubble.x + bubble.width - (button.x + button.width);
     if (Math.abs(delta) > 2) throw new Error(`${suffix}: Versatz ${delta}px zur ${side === "left" ? "linken" : "rechten"} Blasenkante`);
@@ -214,6 +225,60 @@ await check("Kopieren übernimmt den Text der jeweiligen Nachricht", async () =>
   assertEqual(await page.evaluate(() => navigator.clipboard.readText()), "Transkript b", "Zwischenablage");
 });
 
+await check("Zusammenfassen: transkribiert, fasst zusammen und rendert Markdown sicher", async () => {
+  const view = ui(page, "SUMM9");
+  await view.getByRole("button", { name: "Zusammenfassen" }).click();
+  await view.getByText("Treffen", { exact: true }).waitFor(T);
+  const rendered = await view.evaluate((host) => {
+    const root = host.shadowRoot!;
+    return {
+      heading: root.querySelector(".md h5")?.textContent,
+      strong: root.querySelector(".md strong")?.textContent,
+      items: [...root.querySelectorAll(".md li")].map((li) => li.textContent),
+      images: root.querySelectorAll("img").length,
+      label: root.querySelector(".label")?.textContent,
+    };
+  });
+  assertEqual(rendered, {
+    heading: "Zu tun",
+    strong: "Treffen",
+    items: ["Brot kaufen", "<img src=x onerror=alert(1)>"],
+    images: 0,
+    label: "Zusammenfassung",
+  }, "Gerenderte Zusammenfassung");
+  assertEqual([count("summ"), chatCalls.filter((c) => c === "Transkript summ").length], [1, 1], "Upload + Chat");
+});
+
+await check("Transkript lässt sich unter der Zusammenfassung einblenden", async () => {
+  const view = ui(page, "SUMM9");
+  const transcript = view.getByText("Transkript summ", { exact: true });
+  assertEqual(await transcript.isVisible(), false, "anfangs ausgeblendet");
+  await view.getByRole("button", { name: "Transkript", exact: true }).click();
+  await transcript.waitFor({ state: "visible", ...T });
+  await view.getByRole("button", { name: "Kopieren" }).click();
+  assertEqual(await page.evaluate(() => navigator.clipboard.readText()), SUMMARY_MD.trim(), "Kopiert die Zusammenfassung");
+});
+
+await check("Zusammenfassen nach dem Transkript lädt kein Audio erneut", async () => {
+  const view = ui(page, "AAAA1");
+  await view.getByRole("button", { name: "Zusammenfassen" }).click();
+  await view.getByText("Treffen", { exact: true }).waitFor(T);
+  assertEqual([count("a"), chatCalls.filter((c) => c === "Transkript a").length], [1, 1], "Uploads/Chat für a");
+});
+
+await check("Fehlendes Modell für Zusammenfassungen, Transkript bleibt", async () => {
+  await setSettings({ summaryModel: "" });
+  const view = ui(page, "BBBB2");
+  await view.getByRole("button", { name: "Zusammenfassen" }).click();
+  await view.getByText("Für Zusammenfassungen ist noch kein Modell eingestellt.").waitFor(T);
+  await view.getByText("Transkript b", { exact: true }).waitFor(T);
+  await view.getByRole("button", { name: "Einstellungen öffnen" }).waitFor(T);
+  await setSettings();
+  await view.getByRole("button", { name: "Erneut versuchen" }).click();
+  await view.getByText("Treffen", { exact: true }).waitFor(T);
+  assertEqual(count("b"), 1, "Uploads b");
+});
+
 const shots = process.env.SCREENSHOTS;
 if (shots) await page.screenshot({ path: join(shots, "whatsapp-done.png"), fullPage: true });
 
@@ -228,7 +293,7 @@ await check("Doppelklick und Chatwechsel während der Verarbeitung", async () =>
   assertEqual(await page.locator("#main").getByText("Transkript slow").count(), 0, "Ergebnis in falschem Chat");
   await page.click("#chat1"); // re-rendered rows = reloaded messages
   await ui(page, "SLOW4").getByText("Transkript slow", { exact: true }).waitFor(T);
-  await ui(page, "AAAA1").getByText("Transkript a", { exact: true }).waitFor(T);
+  await ui(page, "AAAA1").getByText("Treffen", { exact: true }).waitFor(T); // summarised earlier
   assertEqual([count("slow"), count("a"), count("b")], [1, 1, 1], "Uploads nach Neuaufbau");
 });
 
@@ -295,6 +360,14 @@ await check("Audiodatei auswählen und transkribieren", async () => {
   await popup.getByText("Transkript b", { exact: true }).waitFor(T);
 });
 
+await check("Rückfallweg: Zusammenfassen nach dem Transkript", async () => {
+  await popup.getByRole("button", { name: "Zusammenfassen" }).last().click();
+  await popup.locator("#summary").getByText("Treffen", { exact: true }).waitFor(T);
+  assertEqual(await popup.locator("#resultLabel").textContent(), "Zusammenfassung", "Label");
+  assertEqual(await popup.locator("#transcript").isVisible(), false, "Transkript eingeklappt");
+  assertEqual(count("b"), 2, "kein weiterer Upload für die Zusammenfassung");
+});
+
 await check("Lokaler Server über http ohne API-Key", async () => {
   await setSettings({ baseUrl: `http://localhost:${localServer.port}/v1`, apiKey: "", model: "local-whisper" });
   await popup.reload();
@@ -310,7 +383,7 @@ await check("Lokaler Server nicht erreichbar", async () => {
   await popup.reload();
   await popup.setInputFiles("#file", join(work, "b.ogg"));
   await popup.getByRole("button", { name: "Transkribieren", exact: true }).click();
-  await popup.getByText(/Läuft der lokale Whisper-Server\?/).waitFor(T);
+  await popup.getByText(/Läuft der lokale Server\?/).waitFor(T);
 });
 
 if (shots) await popup.screenshot({ path: join(shots, "fallback.png"), fullPage: true });
@@ -370,17 +443,19 @@ await check("Dienst-Auswahl füllt Base URL und Modell", async () => {
 await check("Lokalen Server ohne API-Key speichern", async () => {
   await options.fill("#baseUrl", `http://localhost:${localServer.port}/v1`);
   await options.fill("#model", "local-whisper");
+  await options.fill("#summaryModel", ""); // the local stand-in transcribes only
   await options.getByRole("button", { name: "Speichern" }).click();
   await options.getByText(`Gespeichert. Audiodateien werden an localhost:${localServer.port} gesendet.`).waitFor(T);
   await options.getByRole("button", { name: "Verbindung testen" }).click();
-  await options.getByText(/Verbindung funktioniert/).waitFor(T);
+  await options.getByText("Verbindung funktioniert. Für Zusammenfassungen ist kein Modell eingestellt.").waitFor(T);
   await setSettings();
 });
 
-await check("Verbindung testen", async () => {
+await check("Verbindung testen prüft auch die Zusammenfassung", async () => {
   await options.reload();
+  assertEqual(await options.locator("#summaryModel").inputValue(), "summary-test", "Modell im Formular");
   await options.getByRole("button", { name: "Verbindung testen" }).click();
-  await options.getByText(/Verbindung funktioniert/).waitFor(T);
+  await options.getByText("Verbindung funktioniert, für Transkription und Zusammenfassung.").waitFor(T);
 });
 
 if (shots) await options.screenshot({ path: join(shots, "options.png"), fullPage: true });

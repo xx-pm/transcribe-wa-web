@@ -11,6 +11,8 @@ export interface Settings {
   baseUrl: string;
   apiKey: string;
   model: string;
+  /** Chat model for summaries; empty disables them. */
+  summaryModel: string;
   uploadFormat: UploadFormat;
   maxFileSizeMb: number;
   timeoutSec: number;
@@ -20,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   baseUrl: "",
   apiKey: "",
   model: "",
+  summaryModel: "",
   uploadFormat: "original",
   // OpenAI's documented upload limit for /audio/transcriptions.
   maxFileSizeMb: 25,
@@ -37,6 +40,9 @@ export interface ProviderPreset {
   baseUrl: string;
   defaultModel: string;
   models: string[];
+  /** Chat model for summaries via /chat/completions; empty if the service usually has none. */
+  defaultSummaryModel: string;
+  summaryModels: string[];
 }
 
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
@@ -45,7 +51,12 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     label: "OpenAI",
     baseUrl: "https://api.openai.com/v1",
     defaultModel: "whisper-1",
-    models: ["whisper-1", "gpt-4o-mini-transcribe", "gpt-4o-transcribe"],
+    // whisper-1 and gpt-4o-*-transcribe shut down on 2027-02-26; gpt-transcribe succeeds them
+    // (OpenAI deprecations page, checked 2026-12-03).
+    models: ["whisper-1", "gpt-transcribe"],
+    // gpt-5-mini shuts down on 2026-12-11. gpt-6-luna is the cheapest current chat model.
+    defaultSummaryModel: "gpt-6-luna",
+    summaryModels: ["gpt-6-luna", "gpt-6.1-terra"],
   },
   {
     // Speaches (formerly faster-whisper-server) listens on port 8000 by default.
@@ -54,6 +65,9 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     baseUrl: "http://localhost:8000/v1",
     defaultModel: "Systran/faster-whisper-small",
     models: ["Systran/faster-whisper-small", "Systran/faster-whisper-medium", "Systran/faster-whisper-large-v3"],
+    // Speaches transcribes only; summaries need a server with a chat endpoint, e.g. LocalAI.
+    defaultSummaryModel: "",
+    summaryModels: [],
   },
 ];
 
@@ -136,12 +150,21 @@ export function isConfigured(settings: Settings): boolean {
   );
 }
 
+export function isSummaryConfigured(settings: Settings): boolean {
+  return settings.summaryModel.trim().length > 0;
+}
+
 export function sanitizeSettings(raw: Partial<Settings> | undefined): Settings {
   const merged = { ...DEFAULT_SETTINGS, ...raw };
+  const baseUrl = String(merged.baseUrl ?? "").trim();
+  // Settings saved before summaries existed get the provider's default model once.
+  const summaryModel =
+    raw?.summaryModel === undefined ? (presetById(providerFor(baseUrl))?.defaultSummaryModel ?? "") : String(merged.summaryModel);
   return {
-    baseUrl: String(merged.baseUrl ?? "").trim(),
+    baseUrl,
     apiKey: String(merged.apiKey ?? "").trim(),
     model: String(merged.model ?? "").trim(),
+    summaryModel: summaryModel.trim(),
     uploadFormat: merged.uploadFormat === "wav" ? "wav" : "original",
     maxFileSizeMb: clampNumber(merged.maxFileSizeMb, 1, 500, DEFAULT_SETTINGS.maxFileSizeMb),
     timeoutSec: clampNumber(merged.timeoutSec, 10, 600, DEFAULT_SETTINGS.timeoutSec),

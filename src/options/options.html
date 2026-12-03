@@ -56,6 +56,13 @@
           <p class="hint" id="modelHint">Hängt vom Anbieter ab, etwa <code>whisper-1</code> oder <code>whisper-large-v3</code>.</p>
         </label>
 
+        <label class="field">
+          <span>Modell für Zusammenfassungen</span>
+          <input id="summaryModel" type="text" list="summaryModelSuggestions" placeholder="z. B. gpt-6-luna" autocomplete="off" spellcheck="false" />
+          <datalist id="summaryModelSuggestions"></datalist>
+          <p class="hint" id="summaryModelHint"></p>
+        </label>
+
         <details>
           <summary>Erweitert</summary>
           <label class="field">

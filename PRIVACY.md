@@ -14,13 +14,15 @@ Die Erweiterung hat keinen eigenen Server. Der Entwickler erhält keine Daten: k
 
 **Transkripte.** Der erkannte Text wird unter der Nachricht angezeigt und nur im Arbeitsspeicher gehalten. Er wird nicht gespeichert und verschwindet beim Neuladen der Seite.
 
+**Zusammenfassungen.** Klicken Sie auf „Zusammenfassen“, wird das Transkript dieser einen Nachricht als Text an denselben Dienst gesendet (`/chat/completions`), und die Antwort erscheint unter der Nachricht. Auch Zusammenfassungen liegen nur im Arbeitsspeicher und werden nicht gespeichert.
+
 **Einstellungen.** Base URL, Modell-ID, Upload-Format, maximale Dateigröße und Zeitlimit liegen lokal in Ihrem Chrome-Profil (`chrome.storage.local`). Sie werden nicht synchronisiert.
 
 **API-Key.** Der Key liegt lokal in der IndexedDB der Erweiterung. Er wird ausschließlich an den Host gesendet, für den Sie ihn eingegeben haben, als `Authorization`-Header der Transkriptionsanfrage. Über „API-Key löschen“ entfernen Sie ihn jederzeit.
 
 ## Weitergabe an Dritte
 
-Audiodateien und API-Key gehen nur an den von Ihnen gewählten Transkriptionsdienst. Für dessen Umgang mit den Daten gilt die Datenschutzerklärung dieses Anbieters, bei OpenAI etwa [openai.com/policies/privacy-policy](https://openai.com/policies/privacy-policy). Bei einem lokalen Server verlassen die Daten Ihren Rechner nicht.
+Audiodateien, Transkripte zum Zusammenfassen und der API-Key gehen nur an den von Ihnen gewählten Dienst. Für dessen Umgang mit den Daten gilt die Datenschutzerklärung dieses Anbieters, bei OpenAI etwa [openai.com/policies/privacy-policy](https://openai.com/policies/privacy-policy). Bei einem lokalen Server verlassen die Daten Ihren Rechner nicht.
 
 Daten werden nicht verkauft, nicht für Werbung genutzt und nicht für Zwecke verwendet, die nichts mit dem Transkribieren zu tun haben.
 

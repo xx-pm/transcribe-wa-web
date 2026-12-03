@@ -2,10 +2,11 @@
 
 <img src="docs/banner.png" alt="Sprachnachrichten lesen statt anhören: Chrome-Erweiterung für WhatsApp Web" width="100%">
 
-Chrome-Erweiterung (Manifest V3). Sie transkribiert Sprachnachrichten in WhatsApp Web mit einem Klick, über Ihren eigenen API-Key bei OpenAI, einen anderen OpenAI-kompatiblen Whisper-Dienst oder ein lokales Whisper-Modell auf Ihrem Rechner. Der Text erscheint direkt unter der Nachricht.
+Chrome-Erweiterung (Manifest V3). Sie transkribiert Sprachnachrichten in WhatsApp Web mit einem Klick, über Ihren eigenen API-Key bei OpenAI, einen anderen OpenAI-kompatiblen Whisper-Dienst oder ein lokales Whisper-Modell auf Ihrem Rechner. Der Text erscheint direkt unter der Nachricht, auf Wunsch als strukturierte Zusammenfassung.
 
 - **Ein Klick pro Nachricht:** Nur die ausgewählte Sprachnachricht wird gesendet, und das ohne Abspielen.
 - **Eigener Dienst:** OpenAI, ein lokaler Whisper-Server (localhost, ohne API-Key) oder eine eigene URL. Es gibt keinen Server der Erweiterung dazwischen.
+- **Zusammenfassen:** Ein zweiter Button fasst die Nachricht in ein, zwei Sätzen zusammen und listet Punkte, Aufgaben und Termine auf. Das läuft über denselben Dienst (`/chat/completions`).
 - **Gesprochene Sprache bleibt:** Die Sprache wird automatisch erkannt, es wird nicht übersetzt.
 - **Rückfallweg:** Gespeicherte Audiodateien lassen sich über das Erweiterungssymbol transkribieren.
 
@@ -35,9 +36,10 @@ Nach einer Codeänderung: `bun run build` ausführen und die Erweiterung unter `
 | **Dienst** | **OpenAI**, **Lokaler Server (localhost)** oder **Eigene URL**. Die Auswahl füllt Base URL und Modell-ID vor. |
 | **Base URL** | Vollständiger API-Präfix des Anbieters. `https://` ist Pflicht, `http://` geht nur für `localhost` und `127.0.0.1`. Gesendet wird an `{Base URL}/audio/transcriptions`. Ein abschließender `/` wird ignoriert. |
 | **API-Key** | Wird als `Authorization: Bearer …` gesendet. Beim lokalen Server optional. Ein gespeicherter Key gilt nur für den Host, für den er eingegeben wurde. |
-| **Modell-ID** | Hängt vom Anbieter ab. Die Vorschlagsliste zeigt gängige IDs. |
+| **Modell-ID** | Modell für die Transkription. Hängt vom Anbieter ab. Die Vorschlagsliste zeigt gängige IDs. |
+| **Modell für Zusammenfassungen** | Chat-Modell für **„Zusammenfassen“**, gesendet an `{Base URL}/chat/completions`. Leer lassen, wenn der Dienst keine Chat-Modelle anbietet. |
 
-**Schnellstart mit OpenAI:** Dienst **OpenAI** wählen, API-Key von [platform.openai.com/api-keys](https://platform.openai.com/api-keys) eintragen, speichern. Modell-ID ist `whisper-1`. Alternativ funktionieren `gpt-4o-mini-transcribe` und `gpt-4o-transcribe`.
+**Schnellstart mit OpenAI:** Dienst **OpenAI** wählen, API-Key von [platform.openai.com/api-keys](https://platform.openai.com/api-keys) eintragen, speichern. Vorausgefüllt sind `whisper-1` für die Transkription und `gpt-6-luna` für Zusammenfassungen. OpenAI schaltet `whisper-1` am 26. Februar 2027 ab; Nachfolger ist `gpt-transcribe` (Stand: Dezember 2026, siehe [Deprecations](https://developers.openai.com/api/docs/deprecations)).
 
 ### Lokales Whisper-Modell
 
@@ -51,6 +53,8 @@ docker run --rm --detach --publish 8000:8000 --name speaches \
 # Modell einmalig herunterladen
 SPEACHES_BASE_URL=http://localhost:8000 uvx speaches-cli model download Systran/faster-whisper-small
 ```
+
+Speaches transkribiert nur. Für Zusammenfassungen braucht der lokale Server zusätzlich einen Chat-Endpunkt `/chat/completions` unter derselben Base URL, etwa [LocalAI](https://localai.io). Sonst bleibt das Feld **Modell für Zusammenfassungen** leer.
 
 Danach in den Einstellungen Dienst **Lokaler Server (localhost)** wählen. Base URL `http://localhost:8000/v1` und Modell-ID `Systran/faster-whisper-small` sind vorausgefüllt, das API-Key-Feld bleibt leer. Läuft der Server auf einem anderen Port, passen Sie ihn in der Base URL an. Größere Modelle wie `Systran/faster-whisper-large-v3` erkennen genauer, brauchen aber mehr Zeit. Bei langsamen Rechnern hilft ein höheres **Zeitlimit** unter **Erweitert**.
 
@@ -67,7 +71,7 @@ Dienst **Eigene URL** wählen (Modell-IDs bitte beim Anbieter prüfen):
 
 Beim **Speichern** zeigt die Seite, an welchen Host die Audiodateien gehen. Chrome fragt dann den Zugriff auf genau diesen Host an. Ohne diese Freigabe ist keine Transkription möglich. Fehlt die Freigabe später, lässt sie sich über **Zugriff freigeben** nachholen. Wechseln Sie den Host, entfernt die Erweiterung die alte Freigabe.
 
-**Verbindung testen** sendet eine Sekunde Stille an den Dienst. So lassen sich URL, API-Key, Modell und Freigabe prüfen, ohne echte Audiodaten zu senden.
+**Verbindung testen** sendet eine Sekunde Stille an den Dienst. So lassen sich URL, API-Key, Modell und Freigabe prüfen, ohne echte Audiodaten zu senden. Ist ein Modell für Zusammenfassungen eingestellt, folgt ein kurzer Testsatz an `/chat/completions`.
 
 Unter **Erweitert**:
 
@@ -79,10 +83,11 @@ Den API-Key können Sie jederzeit durch Eingabe eines neuen Keys ersetzen oder �
 
 ## Bedienung
 
-1. `web.whatsapp.com` öffnen. Unter jeder Sprachnachricht erscheint **„Transkribieren“**.
-2. Ein Klick verarbeitet genau diese Nachricht. Währenddessen steht dort **„Wird transkribiert …“**.
+1. `web.whatsapp.com` öffnen. Unter jeder Sprachnachricht erscheinen **„Transkribieren“** und **„Zusammenfassen“**.
+2. Ein Klick verarbeitet genau diese Nachricht. Währenddessen steht dort **„Wird transkribiert …“** bzw. **„Wird zusammengefasst …“**.
 3. Der Text erscheint unter der Nachricht in der gesprochenen Sprache. **„Kopieren“** übernimmt ihn in die Zwischenablage.
-4. Bei Fehlern steht an derselben Stelle eine Meldung mit passender Aktion, zum Beispiel **„API-Key prüfen“**, **„Erneut versuchen“**, **„Als WAV senden“** oder **„Zugriff freigeben“**.
+4. **„Zusammenfassen“** zeigt eine kurze Zusammenfassung mit Stichpunkten, Aufgaben und Terminen. **„Transkript“** blendet den vollständigen Text darunter ein. Liegt schon ein Transkript vor, wird nur der Text zusammengefasst, das Audio geht nicht noch einmal raus.
+5. Bei Fehlern steht an derselben Stelle eine Meldung mit passender Aktion, zum Beispiel **„API-Key prüfen“**, **„Erneut versuchen“**, **„Als WAV senden“** oder **„Zugriff freigeben“**.
 
 Transkripte bleiben nur bis zum Neuladen von WhatsApp Web im Speicher.
 
@@ -113,10 +118,10 @@ Unterstützt werden alle Formate, die der Dienst annimmt, etwa `.ogg`, `.opus`, 
 
 Die vollständige Datenschutzerklärung steht in [PRIVACY.md](PRIVACY.md).
 
-- Gesendet wird nur die Audiodatei, die Sie ausdrücklich auswählen, und nur an den eingestellten HTTPS-Host oder den lokalen Server auf `localhost`.
+- Gesendet wird nur die Audiodatei, die Sie ausdrücklich auswählen, und nur an den eingestellten HTTPS-Host oder den lokalen Server auf `localhost`. Bei **„Zusammenfassen“** geht zusätzlich das Transkript an denselben Host.
 - Den API-Key liest ausschließlich der Service Worker der Erweiterung. Er liegt in der IndexedDB des Erweiterungs-Origins (`chrome-extension://…`). Content Scripts auf WhatsApp Web laufen im Origin der Seite und kommen an ihn nicht heran. `chrome.storage.local` wäre für Content Scripts lesbar.
 - Audiodaten und Transkripte werden nur im Arbeitsspeicher gehalten, nicht gespeichert und nicht geloggt. Die Konsole zeigt nur Größe und Abrufweg.
-- Transkripte werden als reiner Text gerendert (`textContent`), in einem eigenen Shadow DOM.
+- Transkripte werden als reiner Text gerendert (`textContent`), in einem eigenen Shadow DOM. Zusammenfassungen laufen durch einen eigenen kleinen Markdown-Renderer (`shared/markdown.ts`), der nur DOM-Elemente mit `textContent` erzeugt. HTML aus der Antwort bleibt sichtbarer Text, Links erscheinen ohne Ziel.
 
 ## Aufbau
 
@@ -128,7 +133,8 @@ src/
     dom.ts                        Selektoren (Nachrichtenzeilen, data-id, Einhängepunkt)
     page-bridge.ts                läuft im Seitenkontext, holt das Audio über WhatsApps Nachrichtenspeicher
     audio-source.ts               Schnittstelle für den Rest der Erweiterung
-  shared/                       Whisper-Client, Fehler/Meldungen, Einstellungen, WAV-Umwandlung, Schlüsselablage
+  shared/                       Whisper- und Chat-Client (whisper.ts, summarize.ts, http.ts), Markdown-Renderer,
+                                Fehler/Meldungen, Einstellungen, WAV-Umwandlung, Schlüsselablage
   options/, popup/              Einstellungen und manueller Rückfallweg
 ```
 
@@ -144,7 +150,7 @@ bun run test        # Unit-Tests: Whisper-Client, Fehlerzuordnung, Einstellungen
 bun run test:e2e    # Build und End-to-End-Test in Chromium
 ```
 
-Der End-to-End-Test lädt `dist/` in Chromium. Er stellt unter `https://web.whatsapp.com` eine nachgebaute Testseite bereit, mit Nachrichtenzeilen und nachgebildeten internen Modulen, und startet einen Mock-Whisper-Server über HTTPS. Geprüft werden: zwei Nachrichten einzeln samt Kopieren, Doppelklick, Chatwechsel während der Verarbeitung, neu gerenderte Nachrichten, nicht abrufbares Audio, Rate-Limit, nicht unterstütztes Format samt WAV-Umwandlung, Zeitüberschreitung, ungültiger API-Key, fehlende Freigabe, fehlende Konfiguration, der manuelle Rückfallweg, ein lokaler Server über `http://localhost` ohne API-Key und die Einstellungsseite samt Dienst-Auswahl.
+Der End-to-End-Test lädt `dist/` in Chromium. Er stellt unter `https://web.whatsapp.com` eine nachgebaute Testseite bereit, mit Nachrichtenzeilen und nachgebildeten internen Modulen, und startet einen Mock-Whisper-Server über HTTPS. Geprüft werden: zwei Nachrichten einzeln samt Kopieren, Doppelklick, Chatwechsel während der Verarbeitung, neu gerenderte Nachrichten, nicht abrufbares Audio, Rate-Limit, nicht unterstütztes Format samt WAV-Umwandlung, Zeitüberschreitung, ungültiger API-Key, fehlende Freigabe, fehlende Konfiguration, der manuelle Rückfallweg, ein lokaler Server über `http://localhost` ohne API-Key, Zusammenfassungen samt Markdown-Darstellung und HTML-Injektion, und die Einstellungsseite samt Dienst-Auswahl.
 
 Benötigt werden `ffmpeg` für die Testaudios und `openssl` für das Testzertifikat. Playwright nutzt seinen eigenen Chromium (`bunx playwright install chromium`). Alternativ geben Sie einen vorhandenen Chromium an: `CHROMIUM_PATH=/pfad/zu/Chromium bun run test:e2e`. Weitere Variablen: `HEADED=1` für ein sichtbares Fenster, `DEBUG=1` für Konsolenausgaben, `SCREENSHOTS=<ordner>` für Screenshots.
 

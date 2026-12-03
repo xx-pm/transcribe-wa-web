@@ -9,6 +9,7 @@ import { TranscriptionError, toErrorInfo } from "../shared/errors";
 import type {
   BackgroundRequest,
   Envelope,
+  SummarizeRequest,
   TranscribeRequest,
   UploadConfig,
 } from "../shared/messages";
@@ -17,8 +18,10 @@ import {
   apiHost,
   hostPermissionPattern,
   isConfigured,
+  isSummaryConfigured,
   loadSettings,
 } from "../shared/settings";
+import { summarize } from "../shared/summarize";
 import { transcribe } from "../shared/whisper";
 
 const WHATSAPP_ORIGIN = "https://web.whatsapp.com/";
@@ -38,7 +41,7 @@ chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if (!isConfigured(settings)) await chrome.runtime.openOptionsPage();
 });
 
-/** In-flight uploads keyed by sender scope + request key: one request per message. */
+/** In-flight requests keyed by sender scope + request key: one request per message and step. */
 const inFlight = new Map<string, Promise<string>>();
 let keepAliveTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -68,7 +71,9 @@ async function handle(message: BackgroundRequest, sender: chrome.runtime.Message
     case "preflight":
       return preflight(await loadSettings());
     case "transcribe":
-      return { text: await transcribeDeduped(scope, message) };
+      return { text: await deduped(`${scope}|${message.requestKey}`, () => runTranscription(message)) };
+    case "summarize":
+      return { summary: await deduped(`${scope}|${message.requestKey}|summary`, () => runSummary(message)) };
     case "openOptions":
       if (message.section) {
         await chrome.tabs.create({ url: chrome.runtime.getURL(`options.html#${message.section}`) });
@@ -109,12 +114,12 @@ async function preflight(settings: Settings): Promise<UploadConfig> {
   };
 }
 
-function transcribeDeduped(scope: string, request: TranscribeRequest): Promise<string> {
-  const key = `${scope}|${request.requestKey}`;
+/** Joins a running request with the same key instead of sending it twice. */
+function deduped(key: string, run: () => Promise<string>): Promise<string> {
   const running = inFlight.get(key);
   if (running) return running;
 
-  const job = runTranscription(request).finally(() => {
+  const job = run().finally(() => {
     inFlight.delete(key);
     updateKeepAlive();
   });
@@ -144,4 +149,22 @@ async function runTranscription(request: TranscribeRequest): Promise<string> {
     `[WVT] transcribed ${bytes.byteLength} bytes (${request.mimeType}) in ${Date.now() - startedAt} ms`,
   );
   return text;
+}
+
+async function runSummary(request: SummarizeRequest): Promise<string> {
+  const settings = await loadSettings();
+  await preflight(settings);
+  if (!isSummaryConfigured(settings)) throw new TranscriptionError({ code: "SUMMARY_NOT_CONFIGURED" });
+
+  const startedAt = Date.now();
+  const summary = await summarize({
+    baseUrl: settings.baseUrl,
+    apiKey: settings.apiKey,
+    model: settings.summaryModel,
+    transcript: request.transcript,
+    timeoutMs: settings.timeoutSec * 1000,
+  });
+  // Log metadata only, never transcript or summary content.
+  console.info(`[WVT] summarized ${request.transcript.length} chars in ${Date.now() - startedAt} ms`);
+  return summary;
 }
