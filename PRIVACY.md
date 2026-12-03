@@ -12,13 +12,15 @@ Die Erweiterung hat keinen eigenen Server. Der Entwickler erhält keine Daten: k
 
 **Sprachnachrichten.** Nur wenn Sie unter einer Sprachnachricht auf „Transkribieren“ klicken (oder im Erweiterungsfenster eine Audiodatei auswählen), wird genau diese Audiodatei an den Transkriptionsdienst gesendet, den Sie in den Einstellungen selbst festgelegt haben. Das ist zum Beispiel OpenAI (`api.openai.com`), ein anderer OpenAI-kompatibler Dienst oder ein Server auf Ihrem eigenen Rechner (`localhost`). Andere Nachrichten, Kontakte oder Chats werden weder gelesen noch gesendet.
 
+**Abruf der Audiodatei.** Die Erweiterung holt die Audiodatei über WhatsApp Web selbst. Liefert WhatsApp Web sie nicht direkt heraus, lädt die Erweiterung die verschlüsselte Datei von WhatsApps eigenem Medienserver (`mmg.whatsapp.net`), so wie es WhatsApp Web beim Abspielen tut, und entschlüsselt sie in Ihrem Browser. Dabei gehen keine Daten an andere Stellen, und die Datei wird gegen die Prüfsummen der Nachricht geprüft.
+
 **Transkripte.** Der erkannte Text wird unter der Nachricht angezeigt und nur im Arbeitsspeicher gehalten. Er wird nicht gespeichert und verschwindet beim Neuladen der Seite.
 
 **Zusammenfassungen.** Klicken Sie auf „Zusammenfassen“, wird das Transkript dieser einen Nachricht als Text an denselben Dienst gesendet (`/chat/completions`), und die Antwort erscheint unter der Nachricht. Auch Zusammenfassungen liegen nur im Arbeitsspeicher und werden nicht gespeichert.
 
-**Einstellungen.** Base URL, Modell-ID, Upload-Format, maximale Dateigröße und Zeitlimit liegen lokal in Ihrem Chrome-Profil (`chrome.storage.local`). Sie werden nicht synchronisiert.
+**Einstellungen.** Base URL, Modell-ID, Modell für Zusammenfassungen, Upload-Format, maximale Dateigröße und Zeitlimit liegen lokal in Ihrem Chrome-Profil (`chrome.storage.local`). Sie werden nicht synchronisiert.
 
-**API-Key.** Der Key liegt lokal in der IndexedDB der Erweiterung. Er wird ausschließlich an den Host gesendet, für den Sie ihn eingegeben haben, als `Authorization`-Header der Transkriptionsanfrage. Über „API-Key löschen“ entfernen Sie ihn jederzeit.
+**API-Key.** Der Key liegt lokal in der IndexedDB der Erweiterung. Er wird ausschließlich an den Host gesendet, für den Sie ihn eingegeben haben, als `Authorization`-Header der Anfragen zum Transkribieren und Zusammenfassen. Über „API-Key löschen“ entfernen Sie ihn jederzeit.
 
 ## Weitergabe an Dritte
 
