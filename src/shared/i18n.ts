@@ -35,7 +35,7 @@ const de = {
   "action.manualFallback": "Datei manuell transkribieren",
   "action.reloadPage": "Seite neu laden",
 
-  "error.summaryNotConfigured": "Für Zusammenfassungen ist noch kein Modell eingestellt.",
+  "error.summaryNotConfigured": "Zusammenfassungen sind noch nicht eingerichtet.",
   "error.notConfigured": "Bitte zuerst den Transkriptionsdienst in den Einstellungen einrichten.",
   "error.permissionMissing": "Chrome hat den Zugriff auf {host} noch nicht freigegeben.",
   "error.permissionMissingHost": "den API-Host",
@@ -75,9 +75,6 @@ const de = {
   "detail.bridgeNotVoice": "Die Nachricht enthält keine Audiodatei.",
   "detail.bridgeDownloadFailed": "Download der Audiodatei fehlgeschlagen.",
   "detail.bridgeTimeout": "Zeitüberschreitung beim Abruf aus WhatsApp Web.",
-  "detail.storeMissing": "Nachrichtenspeicher nicht gefunden",
-  "detail.duplicateIds": "{count} Nachrichten mit dieser ID im offenen Chat",
-  "detail.strategyUnavailable": "nicht verfügbar",
 
   "url.empty": "Bitte eine Base URL eingeben.",
   "url.invalid": "Die Base URL ist keine gültige Adresse.",
@@ -87,9 +84,23 @@ const de = {
 
   "options.title": "Einstellungen – Sprachnachrichten transkribieren",
   "options.label": "Chrome-Erweiterung für WhatsApp Web",
-  "options.intro": "Einstellungen für Ihren Whisper-Dienst mit OpenAI-kompatibler API. Danach erscheinen „Transkribieren“ und „Zusammenfassen“ unter jeder Sprachnachricht.",
-  "options.connection": "API-Verbindung",
-  "options.models": "Modelle",
+  "options.intro": "Verbinden Sie einen Dienst mit OpenAI-kompatibler API, etwa OpenAI, OpenRouter oder einen lokalen Whisper-Server. Danach erscheinen „Transkribieren“ und „Zusammenfassen“ unter jeder Sprachnachricht.",
+  "options.connections": "Zugänge",
+  "options.connectionsIntro": "API-Keys und Serveradressen. Welcher Dienst transkribiert und welcher zusammenfasst, legen Sie darunter fest.",
+  "options.providerOpenrouter": "OpenRouter",
+  "options.providerHintOpenrouter": "Ein Key für viele Modelle, auch zum Transkribieren. Key unter openrouter.ai/keys erstellen.",
+  "options.transcriptionSection": "Transkription",
+  "options.summarySection": "Zusammenfassung",
+  "options.summaryOff": "Aus",
+  "options.providerNotReady": "{provider} (noch nicht eingerichtet)",
+  "options.connectionMissing": "Für {provider} fehlt noch der API-Key oder die Base URL (oben unter Zugänge).",
+  "options.summaryHostInfo": "Transkripte zum Zusammenfassen gehen an {host}{note}.",
+  "options.summaryOffHint": "Der Button „Zusammenfassen“ meldet dann, dass Zusammenfassungen nicht eingerichtet sind.",
+  "options.enterSummaryModel": "Bitte ein Modell für Zusammenfassungen eingeben oder Zusammenfassungen ausschalten.",
+  "options.language": "Sprache",
+  "options.languageLabel": "Sprache der Oberfläche",
+  "options.languageAuto": "Wie der Browser",
+  "options.languageHint": "Gilt für Einstellungen, Rückfallweg und die Buttons in WhatsApp Web (dort nach dem Neuladen). Den Namen der Erweiterung legt Chrome nach der Browsersprache fest.",
   "options.provider": "Dienst",
   "options.providerOpenai": "OpenAI",
   "options.providerLocal": "Lokaler Server (localhost)",
@@ -122,9 +133,9 @@ const de = {
   "options.summaryModel": "Modell für Zusammenfassungen",
   "options.summaryModelPlaceholder": "z. B. gpt-6-luna",
   "options.summaryHintLocal":
-    "Speaches kann nur transkribieren. Für Zusammenfassungen braucht der Server einen Chat-Endpunkt ({endpoint}), etwa LocalAI. Sonst leer lassen.",
+    "Speaches kann nur transkribieren. Für Zusammenfassungen braucht der Server einen Chat-Endpunkt ({endpoint}), etwa LocalAI. Sonst einen anderen Dienst oder „Aus“ wählen.",
   "options.summaryHint":
-    "Chat-Modell für „Zusammenfassen“, gesendet an {endpoint}. Leer lassen, wenn der Dienst keine Chat-Modelle anbietet.",
+    "Chat-Modell für „Zusammenfassen“, gesendet an {endpoint}.",
   "options.advanced": "Erweitert",
   "options.uploadFormat": "Upload-Format",
   "options.uploadOriginal": "Original aus WhatsApp (Ogg/Opus)",
@@ -144,7 +155,7 @@ const de = {
     "Gespeichert, aber Chrome hat den Zugriff auf {host} nicht freigegeben. Ohne Freigabe ist keine Transkription möglich.",
   "options.accessGranted": "Zugriff auf {host} freigegeben.",
   "options.accessDenied": "Zugriff wurde nicht freigegeben.",
-  "options.confirmDeleteKey": "Gespeicherten API-Key wirklich löschen?",
+  "options.confirmDeleteKey": "Gespeicherten API-Key für {provider} wirklich löschen?",
   "options.keyDeleted": "API-Key gelöscht.",
   "options.saveFirst": "Bitte die Änderungen zuerst speichern.",
   "options.testing": "Verbindung wird getestet …",
@@ -190,7 +201,7 @@ const en: Record<MessageKey, string> = {
   "action.manualFallback": "Transcribe file manually",
   "action.reloadPage": "Reload page",
 
-  "error.summaryNotConfigured": "No model is set up for summaries yet.",
+  "error.summaryNotConfigured": "Summaries aren't set up yet.",
   "error.notConfigured": "Set up the transcription service in the settings first.",
   "error.permissionMissing": "Chrome hasn't granted access to {host} yet.",
   "error.permissionMissingHost": "the API host",
@@ -230,9 +241,6 @@ const en: Record<MessageKey, string> = {
   "detail.bridgeNotVoice": "The message contains no audio file.",
   "detail.bridgeDownloadFailed": "Downloading the audio file failed.",
   "detail.bridgeTimeout": "Fetching from WhatsApp Web timed out.",
-  "detail.storeMissing": "Message store not found",
-  "detail.duplicateIds": "{count} messages with this ID in the open chat",
-  "detail.strategyUnavailable": "not available",
 
   "url.empty": "Enter a base URL.",
   "url.invalid": "The base URL isn't a valid address.",
@@ -243,9 +251,23 @@ const en: Record<MessageKey, string> = {
   "options.title": "Settings – Transcribe voice messages",
   "options.label": "Chrome extension for WhatsApp Web",
   "options.intro":
-    "Connect a Whisper service with an OpenAI-compatible API. Then “Transcribe” and “Summarize” appear under every voice message.",
-  "options.connection": "API connection",
-  "options.models": "Models",
+    "Connect a service with an OpenAI-compatible API, such as OpenAI, OpenRouter or a local Whisper server. Then “Transcribe” and “Summarize” appear under every voice message.",
+  "options.connections": "Connections",
+  "options.connectionsIntro": "API keys and server addresses. Below, choose which service transcribes and which one summarizes.",
+  "options.providerOpenrouter": "OpenRouter",
+  "options.providerHintOpenrouter": "One key for many models, including transcription. Create a key at openrouter.ai/keys.",
+  "options.transcriptionSection": "Transcription",
+  "options.summarySection": "Summary",
+  "options.summaryOff": "Off",
+  "options.providerNotReady": "{provider} (not set up yet)",
+  "options.connectionMissing": "{provider} still needs an API key or base URL (see Connections above).",
+  "options.summaryHostInfo": "Transcripts for summaries go to {host}{note}.",
+  "options.summaryOffHint": "The Summarize button then says that summaries aren't set up.",
+  "options.enterSummaryModel": "Enter a model for summaries or turn summaries off.",
+  "options.language": "Language",
+  "options.languageLabel": "Interface language",
+  "options.languageAuto": "Same as the browser",
+  "options.languageHint": "Applies to the settings, the fallback and the buttons in WhatsApp Web (there after a reload). Chrome picks the extension's name by the browser language.",
   "options.provider": "Service",
   "options.providerOpenai": "OpenAI",
   "options.providerLocal": "Local server (localhost)",
@@ -277,8 +299,8 @@ const en: Record<MessageKey, string> = {
   "options.summaryModel": "Model for summaries",
   "options.summaryModelPlaceholder": "e.g. gpt-6-luna",
   "options.summaryHintLocal":
-    "Speaches only transcribes. For summaries, the server needs a chat endpoint ({endpoint}), such as LocalAI. Otherwise leave this empty.",
-  "options.summaryHint": "Chat model for “Summarize”, sent to {endpoint}. Leave empty if the service offers no chat models.",
+    "Speaches only transcribes. For summaries, the server needs a chat endpoint ({endpoint}), such as LocalAI. Otherwise choose another service or “Off”.",
+  "options.summaryHint": "Chat model for “Summarize”, sent to {endpoint}.",
   "options.advanced": "Advanced",
   "options.uploadFormat": "Upload format",
   "options.uploadOriginal": "Original from WhatsApp (Ogg/Opus)",
@@ -297,7 +319,7 @@ const en: Record<MessageKey, string> = {
   "options.savedNoAccess": "Saved, but Chrome hasn't granted access to {host}. Transcription won't work without it.",
   "options.accessGranted": "Access to {host} granted.",
   "options.accessDenied": "Access wasn't granted.",
-  "options.confirmDeleteKey": "Delete the saved API key?",
+  "options.confirmDeleteKey": "Delete the saved API key for {provider}?",
   "options.keyDeleted": "API key deleted.",
   "options.saveFirst": "Save your changes first.",
   "options.testing": "Testing connection…",
@@ -330,6 +352,11 @@ export function detectLanguage(): Language {
 }
 
 let current: Language = detectLanguage();
+
+/** The stored preference ("de", "en" or "auto"/missing) as a concrete language. */
+export function resolveLanguage(preference: unknown): Language {
+  return preference === "de" || preference === "en" ? preference : detectLanguage();
+}
 
 export function language(): Language {
   return current;

@@ -6,7 +6,7 @@
  */
 import { assertWithinSizeLimit, base64ToBytes } from "../shared/audio";
 import { TranscriptionError, toErrorInfo } from "../shared/errors";
-import { t } from "../shared/i18n";
+import { resolveLanguage, setLanguage, t } from "../shared/i18n";
 import type {
   BackgroundRequest,
   Envelope,
@@ -15,12 +15,15 @@ import type {
   UploadConfig,
 } from "../shared/messages";
 import {
+  type Connection,
   type Settings,
   apiHost,
   hostPermissionPattern,
   isConfigured,
   isSummaryConfigured,
   loadSettings,
+  summaryConnection,
+  transcriptionConnection,
 } from "../shared/settings";
 import { summarize } from "../shared/summarize";
 import { transcribe } from "../shared/whisper";
@@ -68,9 +71,15 @@ async function handle(message: BackgroundRequest, sender: chrome.runtime.Message
   const scope = senderScope(sender);
   if (!scope) throw new TranscriptionError({ code: "UNKNOWN", detail: t("detail.invalidSender") });
 
+  // Texts created here (error details) follow the language chosen in the settings.
+  const settings = await loadSettings();
+  setLanguage(resolveLanguage(settings.language));
+
   switch (message.type) {
     case "preflight":
-      return preflight(await loadSettings());
+      return preflight(settings);
+    case "uiLanguage":
+      return resolveLanguage(settings.language);
     case "transcribe":
       return { text: await deduped(`${scope}|${message.requestKey}`, () => runTranscription(message)) };
     case "summarize":
@@ -102,17 +111,18 @@ function senderScope(sender: chrome.runtime.MessageSender): string | null {
 
 async function preflight(settings: Settings): Promise<UploadConfig> {
   if (!isConfigured(settings)) throw new TranscriptionError({ code: "NOT_CONFIGURED" });
-  const granted = await chrome.permissions.contains({
-    origins: [hostPermissionPattern(settings.baseUrl)],
-  });
-  if (!granted) {
-    throw new TranscriptionError({ code: "PERMISSION_MISSING", detail: apiHost(settings.baseUrl) });
-  }
+  const connection = transcriptionConnection(settings);
+  await assertHostAccess(connection);
   return {
     uploadFormat: settings.uploadFormat,
     maxFileSizeBytes: settings.maxFileSizeMb * 1024 * 1024,
-    apiHost: apiHost(settings.baseUrl),
+    apiHost: apiHost(connection.baseUrl),
   };
+}
+
+async function assertHostAccess(connection: Connection, stage?: "summary"): Promise<void> {
+  const granted = await chrome.permissions.contains({ origins: [hostPermissionPattern(connection.baseUrl)] });
+  if (!granted) throw new TranscriptionError({ code: "PERMISSION_MISSING", detail: apiHost(connection.baseUrl), stage });
 }
 
 /** Joins a running request with the same key instead of sending it twice. */
@@ -135,11 +145,12 @@ async function runTranscription(request: TranscribeRequest): Promise<string> {
   const bytes = base64ToBytes(request.audioBase64);
   assertWithinSizeLimit(bytes.byteLength, config.maxFileSizeBytes);
 
+  const connection = transcriptionConnection(settings);
   const startedAt = Date.now();
   const text = await transcribe({
-    baseUrl: settings.baseUrl,
-    apiKey: settings.apiKey,
-    model: settings.model,
+    baseUrl: connection.baseUrl,
+    apiKey: connection.apiKey,
+    model: settings.transcription.model,
     audio: new Blob([bytes], { type: request.mimeType }),
     filename: request.filename,
     timeoutMs: settings.timeoutSec * 1000,
@@ -154,14 +165,17 @@ async function runTranscription(request: TranscribeRequest): Promise<string> {
 
 async function runSummary(request: SummarizeRequest): Promise<string> {
   const settings = await loadSettings();
-  await preflight(settings);
-  if (!isSummaryConfigured(settings)) throw new TranscriptionError({ code: "SUMMARY_NOT_CONFIGURED" });
+  const connection = summaryConnection(settings);
+  if (!connection || !isSummaryConfigured(settings)) {
+    throw new TranscriptionError({ code: "SUMMARY_NOT_CONFIGURED" });
+  }
+  await assertHostAccess(connection, "summary");
 
   const startedAt = Date.now();
   const summary = await summarize({
-    baseUrl: settings.baseUrl,
-    apiKey: settings.apiKey,
-    model: settings.summaryModel,
+    baseUrl: connection.baseUrl,
+    apiKey: connection.apiKey,
+    model: settings.summary.model,
     transcript: request.transcript,
     timeoutMs: settings.timeoutSec * 1000,
   });

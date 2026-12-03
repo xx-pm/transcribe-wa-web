@@ -3,6 +3,7 @@
  * the service worker. Messages are JSON-serialised, so audio travels as base64.
  */
 import { type ErrorInfo, TranscriptionError, toErrorInfo } from "./errors";
+import type { Language } from "./i18n";
 import type { UploadFormat } from "./settings";
 
 export interface UploadConfig {
@@ -30,6 +31,7 @@ export interface SummarizeRequest {
 
 export type BackgroundRequest =
   | { type: "preflight" }
+  | { type: "uiLanguage" }
   | TranscribeRequest
   | SummarizeRequest
   | { type: "openOptions"; section?: "permission" }
@@ -37,6 +39,7 @@ export type BackgroundRequest =
 
 export interface BackgroundResponseMap {
   preflight: UploadConfig;
+  uiLanguage: Language;
   transcribe: { text: string };
   summarize: { summary: string };
   openOptions: null;

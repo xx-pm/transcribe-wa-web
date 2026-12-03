@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title data-i18n-title="options.title">Einstellungen – Sprachnachrichten transkribieren</title>
+    <title data-i18n-title="options.title">Settings – Transcribe voice messages</title>
     <link rel="stylesheet" href="pages.css" />
     <link rel="stylesheet" href="options.css" />
   </head>
   <body>
     <header class="band">
       <div class="band-inner">
-        <p class="label" data-i18n="options.label">Chrome-Erweiterung für WhatsApp Web</p>
-        <h1 class="display" data-i18n="appName">Sprachnachrichten transkribieren</h1>
+        <p class="label" data-i18n="options.label"></p>
+        <h1 class="display" data-i18n="appName"></h1>
         <p class="lede" data-i18n="options.intro"></p>
       </div>
     </header>
@@ -20,86 +20,101 @@
       <form id="settings" novalidate>
         <section class="chapter">
           <p class="label">01/</p>
-          <h2 data-i18n="options.connection">API-Verbindung</h2>
-
-          <label class="field">
-            <span data-i18n="options.provider">Dienst</span>
-            <select id="provider">
-              <option value="openai" data-i18n="options.providerOpenai">OpenAI</option>
-              <option value="local" data-i18n="options.providerLocal">Lokaler Server (localhost)</option>
-              <option value="custom" data-i18n="options.providerCustom">Eigene URL (OpenAI-kompatibel)</option>
-            </select>
-            <p class="hint" id="providerHint"></p>
-          </label>
-
-          <label class="field">
-            <span data-i18n="options.baseUrl">Base URL</span>
-            <input id="baseUrl" type="url" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false" required />
-            <p class="hint" data-i18n="options.baseUrlHint"><code id="endpoint" data-slot="endpoint">{Base URL}/audio/transcriptions</code></p>
-            <p class="hint error-text" id="baseUrlError" hidden></p>
-          </label>
-
-          <div id="hostInfo" class="callout" hidden>
-            <p data-i18n="options.hostInfo"><strong id="hostName" data-slot="host"></strong><span id="hostNote" data-slot="note"></span></p>
-            <p id="permissionState" class="perm"></p>
-            <button id="grant" type="button" class="secondary" data-i18n="action.grantAccess" hidden>Zugriff freigeben</button>
-          </div>
-
-          <label class="field">
-            <span id="apiKeyLabel">API-Key</span>
-            <span class="input-row">
-              <input id="apiKey" type="password" autocomplete="off" spellcheck="false" />
-              <button id="toggleKey" type="button" class="secondary" aria-pressed="false" data-i18n="options.show">Anzeigen</button>
-            </span>
-            <p class="hint" id="keyState"></p>
-          </label>
+          <h2 data-i18n="options.connections"></h2>
+          <p class="hint section-intro" data-i18n="options.connectionsIntro"></p>
+          <!-- One card per provider, built by options.ts. -->
+          <div id="connections" class="connections"></div>
         </section>
 
         <section class="chapter">
           <p class="label">02/</p>
-          <h2 data-i18n="options.models">Modelle</h2>
+          <h2 data-i18n="options.transcriptionSection"></h2>
 
           <label class="field">
-            <span data-i18n="options.model">Modell-ID</span>
+            <span data-i18n="options.provider"></span>
+            <select id="transcriptionProvider"></select>
+            <p class="hint error-text" id="transcriptionProviderError" hidden></p>
+          </label>
+
+          <label class="field">
+            <span data-i18n="options.model"></span>
             <input id="model" type="text" list="modelSuggestions" data-i18n-placeholder="options.modelPlaceholder" autocomplete="off" spellcheck="false" required />
             <datalist id="modelSuggestions"></datalist>
             <p class="hint" id="modelHint"></p>
           </label>
 
+          <div id="hostInfo" class="callout" hidden>
+            <p data-i18n="options.hostInfo"><strong id="hostName" data-slot="host"></strong><span id="hostNote" data-slot="note"></span></p>
+            <p id="permissionState" class="perm"></p>
+            <button id="grant" type="button" class="secondary" data-i18n="action.grantAccess" hidden></button>
+          </div>
+        </section>
+
+        <section class="chapter">
+          <p class="label">03/</p>
+          <h2 data-i18n="options.summarySection"></h2>
+
           <label class="field">
-            <span data-i18n="options.summaryModel">Modell für Zusammenfassungen</span>
-            <input id="summaryModel" type="text" list="summaryModelSuggestions" data-i18n-placeholder="options.summaryModelPlaceholder" autocomplete="off" spellcheck="false" />
-            <datalist id="summaryModelSuggestions"></datalist>
-            <p class="hint" id="summaryModelHint"></p>
+            <span data-i18n="options.provider"></span>
+            <select id="summaryProvider"></select>
+            <p class="hint error-text" id="summaryProviderError" hidden></p>
+          </label>
+
+          <div id="summaryFields">
+            <label class="field">
+              <span data-i18n="options.summaryModel"></span>
+              <input id="summaryModel" type="text" list="summaryModelSuggestions" data-i18n-placeholder="options.summaryModelPlaceholder" autocomplete="off" spellcheck="false" />
+              <datalist id="summaryModelSuggestions"></datalist>
+              <p class="hint" id="summaryModelHint"></p>
+            </label>
+
+            <div id="summaryHostInfo" class="callout" hidden>
+              <p data-i18n="options.summaryHostInfo"><strong id="summaryHostName" data-slot="host"></strong><span id="summaryHostNote" data-slot="note"></span></p>
+              <p id="summaryPermissionState" class="perm"></p>
+            </div>
+          </div>
+          <p class="hint" id="summaryOffHint" data-i18n="options.summaryOffHint" hidden></p>
+        </section>
+
+        <section class="chapter">
+          <p class="label">04/</p>
+          <h2 data-i18n="options.language"></h2>
+          <label class="field">
+            <span data-i18n="options.languageLabel"></span>
+            <select id="language">
+              <option value="auto" data-i18n="options.languageAuto"></option>
+              <option value="en" lang="en">English</option>
+              <option value="de" lang="de">Deutsch</option>
+            </select>
+            <p class="hint" data-i18n="options.languageHint"></p>
           </label>
         </section>
 
         <details class="chapter">
-          <summary><span class="label">03/</span><span data-i18n="options.advanced">Erweitert</span></summary>
+          <summary><span class="label">05/</span><span data-i18n="options.advanced"></span></summary>
           <label class="field">
-            <span data-i18n="options.uploadFormat">Upload-Format</span>
+            <span data-i18n="options.uploadFormat"></span>
             <select id="uploadFormat">
-              <option value="original" data-i18n="options.uploadOriginal">Original aus WhatsApp (Ogg/Opus)</option>
-              <option value="wav" data-i18n="options.uploadWav">WAV, vor dem Upload lokal umgewandelt</option>
+              <option value="original" data-i18n="options.uploadOriginal"></option>
+              <option value="wav" data-i18n="options.uploadWav"></option>
             </select>
             <p class="hint" data-i18n="options.uploadHint"></p>
           </label>
           <div class="grid">
             <label class="field">
-              <span data-i18n="options.maxFileSize">Max. Dateigröße (MB)</span>
+              <span data-i18n="options.maxFileSize"></span>
               <input id="maxFileSizeMb" type="number" min="1" max="500" step="1" />
             </label>
             <label class="field">
-              <span data-i18n="options.timeout">Zeitlimit (Sekunden)</span>
+              <span data-i18n="options.timeout"></span>
               <input id="timeoutSec" type="number" min="10" max="600" step="5" />
             </label>
           </div>
         </details>
 
         <div class="actions submit-row">
-          <button type="submit" class="primary" data-i18n="options.save">Speichern</button>
-          <button id="test" type="button" class="secondary" data-i18n="options.test">Verbindung testen</button>
-          <button id="deleteKey" type="button" class="link" data-i18n="options.deleteKey">API-Key löschen</button>
+          <button type="submit" class="primary" data-i18n="options.save"></button>
+          <button id="test" type="button" class="secondary" data-i18n="options.test"></button>
         </div>
         <p id="status" class="status-line" role="status" aria-live="polite"></p>
       </form>

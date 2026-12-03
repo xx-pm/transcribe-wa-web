@@ -2,7 +2,7 @@
 
 Texts for the developer dashboard, in English (default language, from `default_locale: "en"`) and German (add it as a second language on the **Store listing** tab). Name and summary come from `src/static/_locales/*/messages.json`; the store reads them from the uploaded ZIP and they can't be edited in the dashboard.
 
-Version: 0.4.1. Build the ZIP with `bun run package`.
+Version: 0.5.0. Build the ZIP with `bun run package`.
 
 ## Store listing tab
 
@@ -37,9 +37,11 @@ The extension adds two buttons under every voice message in WhatsApp Web:
 
 You choose the service:
 
-• OpenAI with your own API key
+• OpenAI or OpenRouter with your own API key
 • a local Whisper server on your computer (for example Speaches), so audio never leaves your machine
 • any other OpenAI-compatible service, such as Groq
+
+Transcription and summaries can use different services, for example a local server for the audio and OpenRouter for the summary.
 
 Privacy first:
 
@@ -53,7 +55,7 @@ More features:
 • Copy transcripts and summaries with one click.
 • If a service rejects WhatsApp's Ogg/Opus format, the extension converts the file to WAV locally.
 • Fallback: transcribe a saved audio file from the extension icon.
-• Interface in English and German.
+• Interface in English and German, following the browser or set in the settings.
 
 Unofficial project, not affiliated with WhatsApp or Meta. A WhatsApp Web update can break the extension at any time; fixes are published on GitHub.
 ```
@@ -76,9 +78,11 @@ Die Erweiterung zeigt unter jeder Sprachnachricht in WhatsApp Web zwei Buttons:
 
 Den Dienst wählen Sie selbst:
 
-• OpenAI mit Ihrem eigenen API-Key
+• OpenAI oder OpenRouter mit Ihrem eigenen API-Key
 • einen lokalen Whisper-Server auf Ihrem Rechner (etwa Speaches), dann verlässt das Audio Ihren Rechner nicht
 • einen anderen OpenAI-kompatiblen Dienst, etwa Groq
+
+Transkription und Zusammenfassung können über verschiedene Dienste laufen, etwa ein lokaler Server für das Audio und OpenRouter für die Zusammenfassung.
 
 Datenschutz zuerst:
 
@@ -92,7 +96,7 @@ Außerdem:
 • Transkripte und Zusammenfassungen mit einem Klick kopieren.
 • Lehnt ein Dienst WhatsApps Format Ogg/Opus ab, wandelt die Erweiterung die Datei lokal in WAV um.
 • Rückfallweg: gespeicherte Audiodateien über das Erweiterungssymbol transkribieren.
-• Oberfläche auf Deutsch und Englisch.
+• Oberfläche auf Deutsch und Englisch, nach Browsersprache oder in den Einstellungen gewählt.
 
 Inoffizielles Projekt, nicht mit WhatsApp oder Meta verbunden. Ein Update von WhatsApp Web kann die Erweiterung jederzeit brechen; Korrekturen erscheinen auf GitHub.
 ```
@@ -104,26 +108,26 @@ The dashboard takes these texts in one language. English is used here.
 **Single purpose:**
 
 ```
-Transcribe and summarize voice messages in WhatsApp Web that the user selects, using a speech-to-text service the user configures (OpenAI, another OpenAI-compatible service or a local server).
+Transcribe and summarize voice messages in WhatsApp Web that the user selects, using a speech-to-text service the user configures (OpenAI, OpenRouter, another OpenAI-compatible service or a local server).
 ```
 
 **Permission justification, `storage`:**
 
 ```
-Stores the user's settings locally: base URL, model IDs, upload format, maximum file size and timeout. Nothing is synced or sent to the developer.
+Stores the user's settings locally: base URLs, the chosen services and model IDs for transcription and summaries, interface language, upload format, maximum file size and timeout. Nothing is synced or sent to the developer.
 ```
 
 **Permission justification, host permissions** (content script on `web.whatsapp.com`, optional access to `https://*/*`, `http://localhost/*`, `http://127.0.0.1/*`):
 
 ```
-The content script on web.whatsapp.com shows the Transcribe and Summarize buttons under voice messages and, after the user clicks one, fetches the audio of exactly that message. The optional host access is requested only for the single API host the user enters in the settings, so the audio (and, for summaries, the transcript) can be sent to that service. It is broad because users choose their own service; access to a previously used host is removed when the host changes. http:// is only allowed for localhost and 127.0.0.1, for a Whisper server on the user's own computer.
+The content script on web.whatsapp.com shows the Transcribe and Summarize buttons under voice messages and, after the user clicks one, fetches the audio of exactly that message. The optional host access is requested only for the API hosts the user chooses in the settings: the transcription host for the audio and, if summaries use a different service, that host for the transcript. It is broad because users choose their own services; access to a host that is no longer used is removed. http:// is only allowed for localhost and 127.0.0.1, for a Whisper server on the user's own computer.
 ```
 
 **Remote code:** No, I am not using remote code. All JavaScript ships in the package.
 
 **Data usage**, check:
 
-- **Personal communications:** the selected voice message and its transcript are sent to the service the user configured.
+- **Personal communications:** the selected voice message and its transcript are sent to the services the user configured.
 - **Authentication information:** the user's API key is stored locally and sent only to the service it was entered for.
 
 Leave everything else unchecked, then confirm all three statements:

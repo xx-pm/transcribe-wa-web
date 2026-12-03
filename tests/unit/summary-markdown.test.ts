@@ -102,8 +102,8 @@ describe("summarize", () => {
   });
 
   test("settings saved before summaries get the provider default once", () => {
-    expect(sanitizeSettings({ baseUrl: "https://api.openai.com/v1" }).summaryModel).toBe("gpt-6-luna");
-    expect(sanitizeSettings({ baseUrl: "https://api.openai.com/v1", summaryModel: "" }).summaryModel).toBe("");
-    expect(sanitizeSettings({ baseUrl: "http://localhost:8000/v1" }).summaryModel).toBe("");
+    expect(sanitizeSettings({ baseUrl: "https://api.openai.com/v1" }).summary).toEqual({ provider: "openai", model: "gpt-6-luna" });
+    expect(sanitizeSettings({ baseUrl: "https://api.openai.com/v1", summaryModel: "" }).summary.provider).toBe("off");
+    expect(sanitizeSettings({ baseUrl: "http://localhost:8000/v1" }).summary.provider).toBe("off");
   });
 });

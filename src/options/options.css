@@ -46,6 +46,15 @@ details.chapter[open] > summary { margin-bottom: 20px; }
 }
 
 .submit-row { border-top: 1px solid var(--ink); padding-top: 20px; margin-top: 36px; }
-#deleteKey { margin-left: auto; color: var(--ink-muted); font-size: 14px; }
 
 .footnote { margin-top: 28px; font-size: 13px; color: var(--ink-muted); max-width: 40em; }
+
+.section-intro { margin: -12px 0 18px; }
+.connections { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.connection { border: 1px solid var(--line); padding: 16px 16px 14px; display: flex; flex-direction: column; }
+.connection h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.connection > .hint { margin: 4px 0 14px; }
+.connection .field { margin-bottom: 10px; }
+.connection .field:last-of-type { margin-bottom: 6px; }
+.connection .delete-key { align-self: flex-start; font-size: 13px; color: var(--ink-muted); margin-top: auto; }
+#summaryHostInfo { margin: -6px 0 20px; display: grid; gap: 6px; justify-items: start; font-size: 14px; }
