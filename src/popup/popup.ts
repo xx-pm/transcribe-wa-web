@@ -4,9 +4,12 @@
  */
 import { bytesToBase64, convertToWav } from "../shared/audio";
 import { type ErrorInfo, describeError, formatFileSize } from "../shared/errors";
+import { applyI18n, t } from "../shared/i18n";
 import { renderMarkdown } from "../shared/markdown";
 import { callBackground } from "../shared/messages";
 import { type MessageState, TranscriptionController } from "../content/controller";
+
+applyI18n();
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -44,7 +47,7 @@ let currentKey: string | null = null;
 const controller = new TranscriptionController({
   preflight: () => callBackground({ type: "preflight" }),
   fetchAudio: async () => {
-    if (!selectedFile) throw new Error("Keine Datei ausgewählt");
+    if (!selectedFile) throw new Error(t("detail.noFileSelected"));
     return { data: await selectedFile.arrayBuffer(), mimeType: selectedFile.type || "audio/ogg" };
   },
   convertToWav,
@@ -74,13 +77,13 @@ function fileKey(file: File): string {
   return `manual:${file.name}:${file.size}:${file.lastModified}`;
 }
 
-/** What "Kopieren" copies: the summary if there is one, else the transcript. */
+/** What the copy button copies: the summary if there is one, else the transcript. */
 let copyText = "";
 
 function render(state: MessageState | undefined): void {
   const loading = state?.status === "loading";
   progress.hidden = !loading;
-  if (loading) progressText.textContent = state.phase === "summarize" ? "Wird zusammengefasst …" : "Wird transkribiert …";
+  if (loading) progressText.textContent = t(state.phase === "summarize" ? "summarizing" : "transcribing");
   errorBox.hidden = state?.status !== "error";
   startButton.disabled = startSummaryButton.disabled = !selectedFile || loading;
 
@@ -95,7 +98,7 @@ function render(state: MessageState | undefined): void {
     toggleTranscript.hidden = summaryText === undefined;
     toggleTranscript.setAttribute("aria-expanded", "false");
     summarizeButton.hidden = summaryText !== undefined || state?.status === "error";
-    resultLabel.textContent = summaryText === undefined ? "Transkript" : "Zusammenfassung";
+    resultLabel.textContent = t(summaryText === undefined ? "transcript" : "summary");
     copyText = summaryText ?? text;
   }
   if (state?.status === "error") renderError(state.error, state.summarize);
@@ -170,11 +173,11 @@ errorRetry.addEventListener("click", () => {
 copyButton.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(copyText);
-    copyButton.textContent = "Kopiert";
+    copyButton.textContent = t("copied");
   } catch {
-    copyButton.textContent = "Kopieren nicht möglich";
+    copyButton.textContent = t("copyFailed");
   }
-  setTimeout(() => (copyButton.textContent = "Kopieren"), 2000);
+  setTimeout(() => (copyButton.textContent = t("copy")), 2000);
 });
 $("openOptions").addEventListener("click", () => openOptions());
 $("setup").addEventListener("click", () => openOptions());
@@ -187,7 +190,7 @@ async function init(): Promise<void> {
   const config = $<HTMLParagraphElement>("config");
   try {
     const upload = await callBackground({ type: "preflight" });
-    config.textContent = `Audio wird gesendet an ${upload.apiHost}.`;
+    config.textContent = t("popup.sendingTo", { host: upload.apiHost });
   } catch (error) {
     const info = (error as { info?: ErrorInfo }).info;
     if (info?.code === "NOT_CONFIGURED") {

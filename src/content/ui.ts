@@ -4,6 +4,7 @@
  * textContent, never as HTML.
  */
 import { type ErrorAction, type ErrorInfo, describeError } from "../shared/errors";
+import { t } from "../shared/i18n";
 import { renderMarkdown } from "../shared/markdown";
 import type { BubbleInsets, MountTarget } from "../whatsapp/dom";
 import type { MessageState } from "./controller";
@@ -174,8 +175,8 @@ export class TranscriptView {
     if (!state) {
       const row = document.createElement("div");
       row.className = "row";
-      const transcribe = this.button("Transkribieren", WAVE_ICON);
-      const summarize = this.button("Zusammenfassen", SUMMARY_ICON);
+      const transcribe = this.button(t("transcribe"), WAVE_ICON);
+      const summarize = this.button(t("summarize"), SUMMARY_ICON);
       transcribe.addEventListener("click", () => {
         transcribe.disabled = summarize.disabled = true;
         this.callbacks.onTranscribe(this.messageId, {});
@@ -195,7 +196,7 @@ export class TranscriptView {
       status.setAttribute("aria-live", "polite");
       const spinner = document.createElement("span");
       spinner.className = "spinner";
-      status.append(spinner, state.phase === "summarize" ? "Wird zusammengefasst …" : "Wird transkribiert …");
+      status.append(spinner, t(state.phase === "summarize" ? "summarizing" : "transcribing"));
       return status;
     }
 
@@ -221,17 +222,17 @@ export class TranscriptView {
     const buttons = document.createElement("span");
     buttons.className = "buttons";
     if (offerSummary) {
-      const summarize = this.button("Zusammenfassen", SUMMARY_ICON);
+      const summarize = this.button(t("summarize"), SUMMARY_ICON);
       summarize.addEventListener("click", () => {
         summarize.disabled = true;
         this.callbacks.onTranscribe(this.messageId, { summarize: true });
       });
       buttons.append(summarize);
     }
-    const copy = this.button("Kopieren", COPY_ICON);
+    const copy = this.button(t("copy"), COPY_ICON);
     copy.addEventListener("click", () => void this.copy(text, copy));
     buttons.append(copy);
-    card.append(body, this.footer("Transkript", buttons));
+    card.append(body, this.footer(t("transcript"), buttons));
     return card;
   }
 
@@ -249,16 +250,16 @@ export class TranscriptView {
 
     const buttons = document.createElement("span");
     buttons.className = "buttons";
-    const toggle = this.button("Transkript");
+    const toggle = this.button(t("transcript"));
     toggle.setAttribute("aria-expanded", "false");
     toggle.addEventListener("click", () => {
       transcriptText.hidden = !transcriptText.hidden;
       toggle.setAttribute("aria-expanded", String(!transcriptText.hidden));
     });
-    const copy = this.button("Kopieren", COPY_ICON);
+    const copy = this.button(t("copy"), COPY_ICON);
     copy.addEventListener("click", () => void this.copy(summary, copy));
     buttons.append(toggle, copy);
-    card.append(body, transcriptText, this.footer("Zusammenfassung", buttons));
+    card.append(body, transcriptText, this.footer(t("summary"), buttons));
     return card;
   }
 
@@ -299,7 +300,7 @@ export class TranscriptView {
     }
     // After fixing settings or downloading the file, the user wants to try again here.
     if (action === "open-settings" || action === "manual-fallback") {
-      const retry = this.button("Erneut versuchen");
+      const retry = this.button(t("retry"));
       retry.classList.add("secondary");
       retry.addEventListener("click", () => this.callbacks.onAction(this.messageId, "retry", error));
       actions.append(retry);
@@ -322,10 +323,10 @@ export class TranscriptView {
     };
     try {
       await navigator.clipboard.writeText(text);
-      setLabel("Kopiert");
+      setLabel(t("copied"));
     } catch {
-      setLabel("Kopieren nicht möglich");
+      setLabel(t("copyFailed"));
     }
-    setTimeout(() => setLabel("Kopieren"), 2000);
+    setTimeout(() => setLabel(t("copy")), 2000);
   }
 }

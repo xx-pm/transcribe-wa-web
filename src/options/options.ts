@@ -1,6 +1,7 @@
 import { WAV_SAMPLE_RATE, bytesToBase64, encodeWav } from "../shared/audio";
 import { chatEndpoint } from "../shared/summarize";
 import { describeError, toErrorInfo } from "../shared/errors";
+import { applyI18n, fillTemplate, t } from "../shared/i18n";
 import { callBackground } from "../shared/messages";
 import {
   PROVIDER_PRESETS,
@@ -18,6 +19,8 @@ import {
   transcriptionEndpoint,
   validateBaseUrl,
 } from "../shared/settings";
+
+applyI18n();
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -60,12 +63,11 @@ function setStatus(text: string, tone: "ok" | "warn" | "error" | "" = ""): void 
   status.className = `status-line ${tone}`;
 }
 
-const PROVIDER_HINTS: Record<ProviderId, string> = {
-  openai: "API-Key unter platform.openai.com/api-keys erstellen.",
-  local:
-    "Ein OpenAI-kompatibler Whisper-Server auf diesem Rechner, etwa Speaches. Audio verlässt den Rechner nicht. Port bei Bedarf in der Base URL anpassen.",
-  custom: "Jeder Dienst mit OpenAI-kompatiblem Endpunkt /audio/transcriptions, etwa Groq.",
-};
+const PROVIDER_HINTS = {
+  openai: "options.providerHintOpenai",
+  local: "options.providerHintLocal",
+  custom: "options.providerHintCustom",
+} as const satisfies Record<ProviderId, string>;
 
 /** A key belongs to the host it was saved for and is never sent to another one. */
 function sameHost(a: string, b: string): boolean {
@@ -80,31 +82,32 @@ function reusableKey(): string {
 function updateKeyUi(): void {
   const optional = !requiresApiKey(baseUrlInput.value);
   const stored = reusableKey();
-  apiKeyLabel.textContent = optional ? "API-Key (optional)" : "API-Key";
-  apiKeyInput.placeholder = stored ? "•••••••• gespeichert" : optional ? "Leer lassen, wenn der Server keinen Key verlangt" : "sk-…";
+  apiKeyLabel.textContent = t(optional ? "options.apiKeyOptional" : "options.apiKey");
+  apiKeyInput.placeholder = stored
+    ? t("options.keyPlaceholderStored")
+    : optional
+      ? t("options.keyPlaceholderOptional")
+      : "sk-…";
   if (stored) {
-    keyState.textContent = `Ein API-Key ist gespeichert (endet auf …${stored.slice(-4)}). Zum Ersetzen neuen Key eingeben, leer lassen zum Beibehalten.`;
+    keyState.textContent = t("options.keyStored", { last4: stored.slice(-4) });
   } else if (saved.apiKey && validateBaseUrl(saved.baseUrl).ok) {
-    keyState.textContent = `Der gespeicherte Key gehört zu ${apiHost(saved.baseUrl)} und wird für diesen Dienst nicht verwendet.`;
+    keyState.textContent = t("options.keyOtherHost", { host: apiHost(saved.baseUrl) });
   } else if (optional) {
-    keyState.textContent = "Lokale Server brauchen meist keinen Key. Nur eintragen, wenn der Server einen verlangt.";
+    keyState.textContent = t("options.keyOptional");
   } else {
-    keyState.textContent = "Noch kein API-Key gespeichert. Er bleibt lokal in diesem Chrome-Profil und geht nur an den API-Host.";
+    keyState.textContent = t("options.keyNone");
   }
 }
 
 function updateSummaryHint(id: ProviderId): void {
   const endpoint = validateBaseUrl(baseUrlInput.value).ok ? chatEndpoint(baseUrlInput.value) : "{Base URL}/chat/completions";
-  summaryModelHint.textContent =
-    id === "local"
-      ? `Speaches kann nur transkribieren. Für Zusammenfassungen braucht der Server einen Chat-Endpunkt (${endpoint}), etwa LocalAI. Sonst leer lassen.`
-      : `Chat-Modell für „Zusammenfassen“, gesendet an ${endpoint}. Leer lassen, wenn der Dienst keine Chat-Modelle anbietet.`;
+  summaryModelHint.textContent = t(id === "local" ? "options.summaryHintLocal" : "options.summaryHint", { endpoint });
 }
 
 function updateProviderUi(): void {
   const id = providerSelect.value as ProviderId;
   updateSummaryHint(id);
-  providerHint.textContent = PROVIDER_HINTS[id];
+  providerHint.textContent = t(PROVIDER_HINTS[id]);
   const preset = presetById(id);
   modelSuggestions.replaceChildren(
     ...(preset?.models ?? []).map((model) => Object.assign(document.createElement("option"), { value: model })),
@@ -113,13 +116,10 @@ function updateProviderUi(): void {
     ...(preset?.summaryModels ?? []).map((model) => Object.assign(document.createElement("option"), { value: model })),
   );
   const examples = preset?.models.slice(0, 2) ?? ["whisper-1", "whisper-large-v3"];
-  modelHint.replaceChildren(
-    preset ? "Zum Beispiel " : "Hängt vom Anbieter ab, etwa ",
-    Object.assign(document.createElement("code"), { textContent: examples[0] }),
-    " oder ",
-    Object.assign(document.createElement("code"), { textContent: examples[1] }),
-    ".",
-  );
+  fillTemplate(modelHint, preset ? "options.modelHintPreset" : "options.modelHintCustom", {
+    first: Object.assign(document.createElement("code"), { textContent: examples[0] }),
+    second: Object.assign(document.createElement("code"), { textContent: examples[1] }),
+  });
   updateKeyUi();
 }
 
@@ -185,11 +185,9 @@ async function refreshHostInfo(): Promise<void> {
   }
   hostInfo.hidden = false;
   hostName.textContent = apiHost(baseUrlInput.value);
-  hostNote.textContent = isLocalBaseUrl(baseUrlInput.value) ? " auf diesem Rechner" : "";
+  hostNote.textContent = isLocalBaseUrl(baseUrlInput.value) ? t("options.hostLocalNote") : "";
   const granted = await chrome.permissions.contains({ origins: [hostPermissionPattern(baseUrlInput.value)] });
-  permissionState.textContent = granted
-    ? "Chrome hat den Zugriff auf diesen Host freigegeben."
-    : "Chrome hat den Zugriff auf diesen Host noch nicht freigegeben. Er wird beim Speichern angefragt.";
+  permissionState.textContent = t(granted ? "options.permissionGranted" : "options.permissionMissing");
   permissionState.className = `perm ${granted ? "ok" : "missing"}`;
   grantButton.hidden = granted || baseUrlInput.value.trim() !== saved.baseUrl;
 }
@@ -219,12 +217,12 @@ form.addEventListener("submit", async (event) => {
   }
   showBaseUrlError(null);
   if (!next.apiKey && requiresApiKey(next.baseUrl)) {
-    setStatus("Bitte einen API-Key eingeben.", "error");
+    setStatus(t("options.enterApiKey"), "error");
     apiKeyInput.focus();
     return;
   }
   if (!next.model) {
-    setStatus("Bitte eine Modell-ID eingeben.", "error");
+    setStatus(t("options.enterModel"), "error");
     modelInput.focus();
     return;
   }
@@ -244,12 +242,9 @@ form.addEventListener("submit", async (event) => {
 
   const host = apiHost(saved.baseUrl);
   if (granted) {
-    setStatus(`Gespeichert. Audiodateien werden an ${host} gesendet.`, "ok");
+    setStatus(t("options.saved", { host }), "ok");
   } else {
-    setStatus(
-      `Gespeichert, aber Chrome hat den Zugriff auf ${host} nicht freigegeben. Ohne Freigabe ist keine Transkription möglich.`,
-      "warn",
-    );
+    setStatus(t("options.savedNoAccess", { host }), "warn");
   }
   await refreshHostInfo();
 });
@@ -257,7 +252,7 @@ form.addEventListener("submit", async (event) => {
 grantButton.addEventListener("click", async () => {
   const granted = await requestHostAccess(saved.baseUrl);
   setStatus(
-    granted ? `Zugriff auf ${apiHost(saved.baseUrl)} freigegeben.` : "Zugriff wurde nicht freigegeben.",
+    granted ? t("options.accessGranted", { host: apiHost(saved.baseUrl) }) : t("options.accessDenied"),
     granted ? "ok" : "warn",
   );
   await refreshHostInfo();
@@ -266,25 +261,25 @@ grantButton.addEventListener("click", async () => {
 toggleKey.addEventListener("click", () => {
   const show = apiKeyInput.type === "password";
   apiKeyInput.type = show ? "text" : "password";
-  toggleKey.textContent = show ? "Verbergen" : "Anzeigen";
+  toggleKey.textContent = t(show ? "options.hide" : "options.show");
   toggleKey.setAttribute("aria-pressed", String(show));
 });
 
 deleteKeyButton.addEventListener("click", async () => {
-  if (!confirm("Gespeicherten API-Key wirklich löschen?")) return;
+  if (!confirm(t("options.confirmDeleteKey"))) return;
   await deleteApiKey();
   saved = await loadSettings();
   fill(saved);
-  setStatus("API-Key gelöscht.", "ok");
+  setStatus(t("options.keyDeleted"), "ok");
 });
 
 testButton.addEventListener("click", async () => {
   if (isDirty()) {
-    setStatus("Bitte die Änderungen zuerst speichern.", "warn");
+    setStatus(t("options.saveFirst"), "warn");
     return;
   }
   testButton.disabled = true;
-  setStatus("Verbindung wird getestet …");
+  setStatus(t("options.testing"));
   // One second of silence: checks URL, key, model and access without real audio.
   const silence = new Uint8Array(encodeWav(new Float32Array(WAV_SAMPLE_RATE), WAV_SAMPLE_RATE));
   const errorText = (error: unknown): string => {
@@ -311,15 +306,15 @@ testButton.addEventListener("click", async () => {
     return;
   }
   if (!saved.summaryModel) {
-    setStatus("Verbindung funktioniert. Für Zusammenfassungen ist kein Modell eingestellt.", "ok");
+    setStatus(t("options.testOkNoSummary"), "ok");
     testButton.disabled = false;
     return;
   }
   try {
-    await callBackground({ type: "summarize", requestKey: "connection-test", transcript: "Hallo, das ist ein kurzer Test der Verbindung." });
-    setStatus("Verbindung funktioniert, für Transkription und Zusammenfassung.", "ok");
+    await callBackground({ type: "summarize", requestKey: "connection-test", transcript: t("options.testTranscript") });
+    setStatus(t("options.testOk"), "ok");
   } catch (error) {
-    setStatus(`Transkription funktioniert, Zusammenfassung nicht: ${errorText(error)}`, "warn");
+    setStatus(t("options.testSummaryFailed", { error: errorText(error) }), "warn");
   } finally {
     testButton.disabled = false;
   }

@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Sprachnachrichten transkribieren für WhatsApp Web",
-  "short_name": "Sprachnachrichten",
-  "version": "0.3.0",
-  "description": "Transkribiert ausgewählte Sprachnachrichten in WhatsApp Web mit einem selbst konfigurierten Whisper-Dienst.",
+  "name": "__MSG_extName__",
+  "short_name": "__MSG_extShortName__",
+  "version": "0.4.0",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
   "minimum_chrome_version": "116",
   "permissions": ["storage"],
   "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
@@ -12,7 +13,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Audiodatei transkribieren",
+    "default_title": "__MSG_actionTitle__",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",

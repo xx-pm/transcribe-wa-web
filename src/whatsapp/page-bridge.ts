@@ -9,6 +9,7 @@
  * Field and module names follow the open-source projects wa-js and
  * whatsapp-web.js.
  */
+import { t } from "../shared/i18n";
 import { findPlayedAudio, findRowByMessageId } from "./dom";
 import {
   BRIDGE_CHANNEL,
@@ -128,7 +129,7 @@ const LEGACY_ID = /^(true|false)_/;
 function findMessages(dataId: string): Loose[] {
   const store = msgStore();
   if (!store || typeof store.get !== "function") {
-    throw new BridgeFailure("unavailable", "Nachrichtenspeicher nicht gefunden");
+    throw new BridgeFailure("unavailable", t("detail.storeMissing"));
   }
 
   if (LEGACY_ID.test(dataId)) {
@@ -272,7 +273,7 @@ async function fetchAudio(messageId: string): Promise<FetchAudioResult> {
   try {
     const found = findMessages(messageId);
     if (found.length > 1) {
-      throw new BridgeFailure("ambiguous", `${found.length} Nachrichten mit dieser ID im offenen Chat`);
+      throw new BridgeFailure("ambiguous", t("detail.duplicateIds", { count: found.length }));
     }
     msg = found[0] ?? null;
   } catch (error) {
@@ -288,7 +289,7 @@ async function fetchAudio(messageId: string): Promise<FetchAudioResult> {
       try {
         const buffer = await strategy.run(msg, messageId);
         if (buffer && buffer.byteLength > 0) return { buffer, mimeType, strategy: strategy.name };
-        failures.push(`${strategy.name}: nicht verfügbar`);
+        failures.push(`${strategy.name}: ${t("detail.strategyUnavailable")}`);
       } catch (error) {
         failures.push(`${strategy.name}: ${error instanceof Error ? error.message : String(error)}`);
       }

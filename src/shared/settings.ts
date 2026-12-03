@@ -3,6 +3,7 @@
  * in chrome.storage.local; the API key lives in the extension-origin IndexedDB
  * (see secret-store.ts) so content scripts cannot read it.
  */
+import { t } from "./i18n";
 import * as secrets from "./secret-store";
 
 export type UploadFormat = "original" | "wav";
@@ -102,22 +103,22 @@ export type BaseUrlValidation = { ok: true; url: URL } | { ok: false; reason: st
 
 export function validateBaseUrl(input: string): BaseUrlValidation {
   const trimmed = input.trim();
-  if (!trimmed) return { ok: false, reason: "Bitte eine Base URL eingeben." };
+  if (!trimmed) return { ok: false, reason: t("url.empty") };
   let url: URL;
   try {
     url = new URL(trimmed);
   } catch {
-    return { ok: false, reason: "Die Base URL ist keine gültige Adresse." };
+    return { ok: false, reason: t("url.invalid") };
   }
   const isLoopbackHttp = url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname);
   if (url.protocol !== "https:" && !isLoopbackHttp) {
-    return { ok: false, reason: "Die Base URL muss mit https:// beginnen (http:// nur für localhost)." };
+    return { ok: false, reason: t("url.https") };
   }
   if (url.username || url.password) {
-    return { ok: false, reason: "Die Base URL darf keine Zugangsdaten enthalten." };
+    return { ok: false, reason: t("url.credentials") };
   }
   if (url.search || url.hash) {
-    return { ok: false, reason: "Die Base URL darf keine Parameter (? oder #) enthalten." };
+    return { ok: false, reason: t("url.params") };
   }
   return { ok: true, url };
 }

@@ -3,100 +3,108 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Einstellungen – Sprachnachrichten transkribieren</title>
+    <title data-i18n-title="options.title">Einstellungen – Sprachnachrichten transkribieren</title>
     <link rel="stylesheet" href="pages.css" />
     <link rel="stylesheet" href="options.css" />
   </head>
   <body>
+    <header class="band">
+      <div class="band-inner">
+        <p class="label" data-i18n="options.label">Chrome-Erweiterung für WhatsApp Web</p>
+        <h1 class="display" data-i18n="appName">Sprachnachrichten transkribieren</h1>
+        <p class="lede" data-i18n="options.intro"></p>
+      </div>
+    </header>
+
     <main>
-      <header>
-        <h1>Sprachnachrichten transkribieren</h1>
-        <p class="muted">Einstellungen für Ihren Whisper-Dienst (OpenAI-kompatible API)</p>
-      </header>
+      <form id="settings" novalidate>
+        <section class="chapter">
+          <p class="label">01/</p>
+          <h2 data-i18n="options.connection">API-Verbindung</h2>
 
-      <form id="settings" class="card" novalidate>
-        <h2>API-Verbindung</h2>
-
-        <label class="field">
-          <span>Dienst</span>
-          <select id="provider">
-            <option value="openai">OpenAI</option>
-            <option value="local">Lokaler Server (localhost)</option>
-            <option value="custom">Eigene URL (OpenAI-kompatibel)</option>
-          </select>
-          <p class="hint" id="providerHint"></p>
-        </label>
-
-        <label class="field">
-          <span>Base URL</span>
-          <input id="baseUrl" type="url" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false" required />
-          <p class="hint">Vollständiger API-Präfix des Anbieters. Gesendet wird an <code id="endpoint">{Base URL}/audio/transcriptions</code>.</p>
-          <p class="hint error-text" id="baseUrlError" hidden></p>
-        </label>
-
-        <div id="hostInfo" class="callout" hidden>
-          <p>Audiodateien werden gesendet an <strong id="hostName"></strong><span id="hostNote"></span>.</p>
-          <p id="permissionState" class="perm"></p>
-          <button id="grant" type="button" hidden>Zugriff freigeben</button>
-        </div>
-
-        <label class="field">
-          <span id="apiKeyLabel">API-Key</span>
-          <span class="input-row">
-            <input id="apiKey" type="password" autocomplete="off" spellcheck="false" />
-            <button id="toggleKey" type="button" aria-pressed="false">Anzeigen</button>
-          </span>
-          <p class="hint" id="keyState">Wird nur lokal in diesem Chrome-Profil gespeichert und nur an den API-Host gesendet.</p>
-        </label>
-
-        <label class="field">
-          <span>Modell-ID</span>
-          <input id="model" type="text" list="modelSuggestions" placeholder="z. B. whisper-1" autocomplete="off" spellcheck="false" required />
-          <datalist id="modelSuggestions"></datalist>
-          <p class="hint" id="modelHint">Hängt vom Anbieter ab, etwa <code>whisper-1</code> oder <code>whisper-large-v3</code>.</p>
-        </label>
-
-        <label class="field">
-          <span>Modell für Zusammenfassungen</span>
-          <input id="summaryModel" type="text" list="summaryModelSuggestions" placeholder="z. B. gpt-6-luna" autocomplete="off" spellcheck="false" />
-          <datalist id="summaryModelSuggestions"></datalist>
-          <p class="hint" id="summaryModelHint"></p>
-        </label>
-
-        <details>
-          <summary>Erweitert</summary>
           <label class="field">
-            <span>Upload-Format</span>
-            <select id="uploadFormat">
-              <option value="original">Original aus WhatsApp (Ogg/Opus)</option>
-              <option value="wav">WAV, vor dem Upload lokal umgewandelt</option>
+            <span data-i18n="options.provider">Dienst</span>
+            <select id="provider">
+              <option value="openai" data-i18n="options.providerOpenai">OpenAI</option>
+              <option value="local" data-i18n="options.providerLocal">Lokaler Server (localhost)</option>
+              <option value="custom" data-i18n="options.providerCustom">Eigene URL (OpenAI-kompatibel)</option>
             </select>
-            <p class="hint">WAV nur wählen, wenn der Dienst Ogg/Opus ablehnt. WAV-Dateien sind größer.</p>
+            <p class="hint" id="providerHint"></p>
+          </label>
+
+          <label class="field">
+            <span data-i18n="options.baseUrl">Base URL</span>
+            <input id="baseUrl" type="url" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false" required />
+            <p class="hint" data-i18n="options.baseUrlHint"><code id="endpoint" data-slot="endpoint">{Base URL}/audio/transcriptions</code></p>
+            <p class="hint error-text" id="baseUrlError" hidden></p>
+          </label>
+
+          <div id="hostInfo" class="callout" hidden>
+            <p data-i18n="options.hostInfo"><strong id="hostName" data-slot="host"></strong><span id="hostNote" data-slot="note"></span></p>
+            <p id="permissionState" class="perm"></p>
+            <button id="grant" type="button" class="secondary" data-i18n="action.grantAccess" hidden>Zugriff freigeben</button>
+          </div>
+
+          <label class="field">
+            <span id="apiKeyLabel">API-Key</span>
+            <span class="input-row">
+              <input id="apiKey" type="password" autocomplete="off" spellcheck="false" />
+              <button id="toggleKey" type="button" class="secondary" aria-pressed="false" data-i18n="options.show">Anzeigen</button>
+            </span>
+            <p class="hint" id="keyState"></p>
+          </label>
+        </section>
+
+        <section class="chapter">
+          <p class="label">02/</p>
+          <h2 data-i18n="options.models">Modelle</h2>
+
+          <label class="field">
+            <span data-i18n="options.model">Modell-ID</span>
+            <input id="model" type="text" list="modelSuggestions" data-i18n-placeholder="options.modelPlaceholder" autocomplete="off" spellcheck="false" required />
+            <datalist id="modelSuggestions"></datalist>
+            <p class="hint" id="modelHint"></p>
+          </label>
+
+          <label class="field">
+            <span data-i18n="options.summaryModel">Modell für Zusammenfassungen</span>
+            <input id="summaryModel" type="text" list="summaryModelSuggestions" data-i18n-placeholder="options.summaryModelPlaceholder" autocomplete="off" spellcheck="false" />
+            <datalist id="summaryModelSuggestions"></datalist>
+            <p class="hint" id="summaryModelHint"></p>
+          </label>
+        </section>
+
+        <details class="chapter">
+          <summary><span class="label">03/</span><span data-i18n="options.advanced">Erweitert</span></summary>
+          <label class="field">
+            <span data-i18n="options.uploadFormat">Upload-Format</span>
+            <select id="uploadFormat">
+              <option value="original" data-i18n="options.uploadOriginal">Original aus WhatsApp (Ogg/Opus)</option>
+              <option value="wav" data-i18n="options.uploadWav">WAV, vor dem Upload lokal umgewandelt</option>
+            </select>
+            <p class="hint" data-i18n="options.uploadHint"></p>
           </label>
           <div class="grid">
             <label class="field">
-              <span>Max. Dateigröße (MB)</span>
+              <span data-i18n="options.maxFileSize">Max. Dateigröße (MB)</span>
               <input id="maxFileSizeMb" type="number" min="1" max="500" step="1" />
             </label>
             <label class="field">
-              <span>Zeitlimit (Sekunden)</span>
+              <span data-i18n="options.timeout">Zeitlimit (Sekunden)</span>
               <input id="timeoutSec" type="number" min="10" max="600" step="5" />
             </label>
           </div>
         </details>
 
-        <div class="actions">
-          <button type="submit" class="primary">Speichern</button>
-          <button id="test" type="button">Verbindung testen</button>
-          <button id="deleteKey" type="button" class="danger">API-Key löschen</button>
+        <div class="actions submit-row">
+          <button type="submit" class="primary" data-i18n="options.save">Speichern</button>
+          <button id="test" type="button" class="secondary" data-i18n="options.test">Verbindung testen</button>
+          <button id="deleteKey" type="button" class="link" data-i18n="options.deleteKey">API-Key löschen</button>
         </div>
         <p id="status" class="status-line" role="status" aria-live="polite"></p>
       </form>
 
-      <p class="muted footnote">
-        Nur die Sprachnachricht, die Sie ausdrücklich auswählen, wird an den eingestellten Dienst gesendet.
-        Audio und Transkripte bleiben nur im Arbeitsspeicher und werden nicht gespeichert.
-      </p>
+      <p class="footnote" data-i18n="options.footnote"></p>
     </main>
     <script src="options.js"></script>
   </body>

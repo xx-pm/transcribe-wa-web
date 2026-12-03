@@ -1,9 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { setLanguage } from "../../src/shared/i18n";
 import { describeError } from "../../src/shared/errors";
 import { markdownToPlainText, parseInline, parseMarkdown } from "../../src/shared/markdown";
 import { sanitizeSettings } from "../../src/shared/settings";
 import { SUMMARY_SYSTEM_PROMPT, chatEndpoint, parseChatResponse, summarize } from "../../src/shared/summarize";
 import { TranscriptionError } from "../../src/shared/errors";
+
+// Expectations below use the German texts.
+setLanguage("de");
 
 describe("markdown", () => {
   test("parses headings, paragraphs and both list kinds", () => {

@@ -1,0 +1,15 @@
+{
+  "extName": {
+    "message": "Voice message transcriber for WhatsApp Web",
+    "description": "Extension name in the Chrome Web Store and on chrome://extensions."
+  },
+  "extShortName": {
+    "message": "Transcriber"
+  },
+  "extDescription": {
+    "message": "Transcribes and summarizes selected voice messages in WhatsApp Web with a Whisper service you configure yourself."
+  },
+  "actionTitle": {
+    "message": "Transcribe an audio file"
+  }
+}

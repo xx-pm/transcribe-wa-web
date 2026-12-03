@@ -3,6 +3,7 @@
  * only uses this interface; how audio is obtained stays inside src/whatsapp/.
  */
 import { TranscriptionError } from "../shared/errors";
+import { type MessageKey, t } from "../shared/i18n";
 import {
   BRIDGE_CHANNEL,
   type BridgeFailureReason,
@@ -29,13 +30,13 @@ export interface WhatsAppAudioSource {
 const CLASSIFY_TIMEOUT_MS = 3_000;
 const FETCH_TIMEOUT_MS = 60_000;
 
-const FAILURE_TEXT: Record<BridgeFailureReason | "timeout", string> = {
-  unavailable: "WhatsApp-interne Schnittstelle nicht gefunden (WhatsApp Web wurde evtl. aktualisiert).",
-  not_found: "Nachricht ist in WhatsApp Web nicht geladen.",
-  ambiguous: "Nachricht ließ sich nicht eindeutig zuordnen.",
-  not_voice: "Die Nachricht enthält keine Audiodatei.",
-  download_failed: "Download der Audiodatei fehlgeschlagen.",
-  timeout: "Zeitüberschreitung beim Abruf aus WhatsApp Web.",
+const FAILURE_TEXT: Record<BridgeFailureReason | "timeout", MessageKey> = {
+  unavailable: "detail.bridgeUnavailable",
+  not_found: "detail.bridgeNotFound",
+  ambiguous: "detail.bridgeAmbiguous",
+  not_voice: "detail.bridgeNotVoice",
+  download_failed: "detail.bridgeDownloadFailed",
+  timeout: "detail.bridgeTimeout",
 };
 
 type BridgeRequestBody = BridgeRequest extends infer R
@@ -90,7 +91,7 @@ export function createWhatsAppAudioSource(win: Window = window): WhatsAppAudioSo
       try {
         const result = await call<FetchAudioResult>({ kind: "fetchAudio", messageId }, FETCH_TIMEOUT_MS);
         if (!(result.buffer instanceof ArrayBuffer) || result.buffer.byteLength === 0) {
-          throw { reason: "download_failed", detail: "Leere Audiodatei" };
+          throw { reason: "download_failed", detail: t("detail.emptyAudio") };
         }
         // Size and strategy only: message ids contain phone numbers.
         console.info(`[WVT] audio retrieved via ${result.strategy} (${result.buffer.byteLength} bytes)`);
@@ -101,7 +102,7 @@ export function createWhatsAppAudioSource(win: Window = window): WhatsAppAudioSo
         console.warn("[WVT] audio retrieval failed", reason, failure.detail ?? "");
         throw new TranscriptionError({
           code: "AUDIO_UNAVAILABLE",
-          detail: [FAILURE_TEXT[reason], failure.detail].filter(Boolean).join(" "),
+          detail: [t(FAILURE_TEXT[reason]), failure.detail].filter(Boolean).join(" "),
         });
       }
     },

@@ -3,6 +3,7 @@
  * (page → content script → service worker) as plain `ErrorInfo` objects, so the
  * class is only a convenience for throwing inside one context.
  */
+import { type MessageKey, locale, t } from "./i18n";
 
 export type ErrorCode =
   | "NOT_CONFIGURED"
@@ -84,16 +85,23 @@ export interface ErrorPresentation {
 const MB = 1024 * 1024;
 
 export function formatMegabytes(bytes: number): string {
-  return `${(bytes / MB).toLocaleString("de-DE", { maximumFractionDigits: 1 })} MB`;
+  return `${(bytes / MB).toLocaleString(locale(), { maximumFractionDigits: 1 })} MB`;
 }
 
 /** Human-readable size; small files in KB so they don't show as "0 MB". */
 export function formatFileSize(bytes: number): string {
-  if (bytes < MB) return `${Math.max(1, Math.round(bytes / 1024)).toLocaleString("de-DE")} KB`;
+  if (bytes < MB) return `${Math.max(1, Math.round(bytes / 1024)).toLocaleString(locale())} KB`;
   return formatMegabytes(bytes);
 }
 
-/** User-facing German message and the matching follow-up action for an error. */
+const retry = (key: MessageKey): ErrorPresentation => ({ message: t(key), action: "retry", actionLabel: t("retry") });
+const settings = (key: MessageKey, label: MessageKey): ErrorPresentation => ({
+  message: t(key),
+  action: "open-settings",
+  actionLabel: t(label),
+});
+
+/** User-facing message in the UI language and the matching follow-up action for an error. */
 export function describeError(info: ErrorInfo): ErrorPresentation {
   if (info.stage === "summary") {
     const summary = describeSummaryError(info);
@@ -101,130 +109,68 @@ export function describeError(info: ErrorInfo): ErrorPresentation {
   }
   switch (info.code) {
     case "SUMMARY_NOT_CONFIGURED":
-      return {
-        message: "Für Zusammenfassungen ist noch kein Modell eingestellt.",
-        action: "open-settings",
-        actionLabel: "Einstellungen öffnen",
-      };
+      return settings("error.summaryNotConfigured", "openSettings");
     case "NOT_CONFIGURED":
-      return {
-        message: "Bitte zuerst den Transkriptionsdienst in den Einstellungen einrichten.",
-        action: "open-settings",
-        actionLabel: "Einstellungen öffnen",
-      };
+      return settings("error.notConfigured", "openSettings");
     case "PERMISSION_MISSING":
       return {
-        message: `Chrome hat den Zugriff auf ${info.detail ?? "den API-Host"} noch nicht freigegeben.`,
+        message: t("error.permissionMissing", { host: info.detail ?? t("error.permissionMissingHost") }),
         action: "open-settings",
-        actionLabel: "Zugriff freigeben",
+        actionLabel: t("action.grantAccess"),
       };
     case "INVALID_API_KEY":
-      return {
-        message: "Der Dienst hat den API-Key abgelehnt.",
-        action: "open-settings",
-        actionLabel: "API-Key prüfen",
-      };
+      return settings("error.invalidApiKey", "action.checkApiKey");
     case "RATE_LIMITED":
       return {
         message: info.retryAfterSec
-          ? `Rate-Limit des Dienstes erreicht. Bitte in etwa ${info.retryAfterSec} s erneut versuchen.`
-          : "Rate-Limit des Dienstes erreicht. Bitte kurz warten und erneut versuchen.",
+          ? t("error.rateLimitedFor", { seconds: info.retryAfterSec })
+          : t("error.rateLimited"),
         action: "retry",
-        actionLabel: "Erneut versuchen",
+        actionLabel: t("retry"),
       };
     case "TIMEOUT":
-      return {
-        message: "Der Dienst hat nicht rechtzeitig geantwortet.",
-        action: "retry",
-        actionLabel: "Erneut versuchen",
-      };
+      return retry("error.timeout");
     case "UNSUPPORTED_FORMAT":
       return info.wavTried
-        ? {
-            message: "Der Dienst lehnt das Audioformat ab, auch als WAV.",
-            action: "open-settings",
-            actionLabel: "Einstellungen prüfen",
-          }
-        : {
-            message: "Der Dienst unterstützt das Audioformat Ogg/Opus nicht.",
-            action: "retry-as-wav",
-            actionLabel: "Als WAV senden",
-          };
+        ? settings("error.unsupportedFormatWav", "action.checkSettings")
+        : { message: t("error.unsupportedFormat"), action: "retry-as-wav", actionLabel: t("action.sendAsWav") };
     case "FILE_TOO_LARGE":
       return {
         message:
           info.sizeBytes !== undefined && info.limitBytes !== undefined
-            ? `Die Audiodatei ist ${formatMegabytes(info.sizeBytes)} groß, erlaubt sind höchstens ${formatMegabytes(info.limitBytes)}.`
-            : "Die Audiodatei ist für den Dienst zu groß.",
+            ? t("error.fileTooLargeSized", {
+                size: formatMegabytes(info.sizeBytes),
+                limit: formatMegabytes(info.limitBytes),
+              })
+            : t("error.fileTooLarge"),
         action: "none",
       };
     case "MODEL_NOT_FOUND":
-      return {
-        message: "Der Dienst kennt die eingestellte Modell-ID nicht.",
-        action: "open-settings",
-        actionLabel: "Modell-ID prüfen",
-      };
+      return settings("error.modelNotFound", "action.checkModelId");
     case "ENDPOINT_NOT_FOUND":
-      return {
-        message: "Unter der Base URL wurde kein Transkriptions-Endpunkt gefunden.",
-        action: "open-settings",
-        actionLabel: "Base URL prüfen",
-      };
+      return settings("error.endpointNotFound", "action.checkBaseUrl");
     case "BAD_REQUEST":
-      return {
-        message: "Der Dienst hat die Anfrage abgelehnt.",
-        action: "open-settings",
-        actionLabel: "Einstellungen prüfen",
-      };
+      return settings("error.badRequest", "action.checkSettings");
     case "NETWORK":
-      return {
-        message: "Der Dienst ist nicht erreichbar. Bitte Internetverbindung und Base URL prüfen.",
-        action: "retry",
-        actionLabel: "Erneut versuchen",
-      };
+      return retry("error.network");
     case "SERVER":
-      return {
-        message: "Beim Dienst ist ein Fehler aufgetreten.",
-        action: "retry",
-        actionLabel: "Erneut versuchen",
-      };
+      return retry("error.server");
     case "EMPTY_RESULT":
-      return {
-        message: "Der Dienst hat keinen Text erkannt.",
-        action: "retry",
-        actionLabel: "Erneut versuchen",
-      };
+      return retry("error.emptyResult");
     case "BAD_RESPONSE":
-      return {
-        message: "Der Dienst hat eine unerwartete Antwort geliefert.",
-        action: "retry",
-        actionLabel: "Erneut versuchen",
-      };
+      return retry("error.badResponse");
     case "AUDIO_UNAVAILABLE":
       return {
-        message:
-          "Die Audiodatei dieser Nachricht ließ sich nicht eindeutig abrufen. Sie können sie herunterladen und über das Erweiterungssymbol manuell transkribieren.",
+        message: t("error.audioUnavailable"),
         action: "manual-fallback",
-        actionLabel: "Datei manuell transkribieren",
+        actionLabel: t("action.manualFallback"),
       };
     case "CONVERSION_FAILED":
-      return {
-        message: "Die Audiodatei konnte nicht lokal in WAV umgewandelt werden.",
-        action: "retry",
-        actionLabel: "Erneut versuchen",
-      };
+      return retry("error.conversionFailed");
     case "EXTENSION_RELOADED":
-      return {
-        message: "Die Erweiterung wurde neu geladen. Bitte WhatsApp Web neu laden.",
-        action: "reload-page",
-        actionLabel: "Seite neu laden",
-      };
+      return { message: t("error.extensionReloaded"), action: "reload-page", actionLabel: t("action.reloadPage") };
     case "UNKNOWN":
-      return {
-        message: "Unbekannter Fehler bei der Transkription.",
-        action: "retry",
-        actionLabel: "Erneut versuchen",
-      };
+      return retry("error.unknown");
   }
 }
 
@@ -232,30 +178,14 @@ export function describeError(info: ErrorInfo): ErrorPresentation {
 function describeSummaryError(info: ErrorInfo): ErrorPresentation | null {
   switch (info.code) {
     case "MODEL_NOT_FOUND":
-      return {
-        message: "Der Dienst kennt das Modell für Zusammenfassungen nicht.",
-        action: "open-settings",
-        actionLabel: "Modell prüfen",
-      };
+      return settings("error.summaryModelNotFound", "action.checkModel");
     case "ENDPOINT_NOT_FOUND":
-      return {
-        message: "Der Dienst bietet keinen Chat-Endpunkt (/chat/completions) für Zusammenfassungen.",
-        action: "open-settings",
-        actionLabel: "Einstellungen prüfen",
-      };
+      return settings("error.summaryEndpointNotFound", "action.checkSettings");
     case "EMPTY_RESULT":
     case "BAD_RESPONSE":
-      return {
-        message: "Der Dienst hat keine brauchbare Zusammenfassung geliefert.",
-        action: "retry",
-        actionLabel: "Erneut versuchen",
-      };
+      return retry("error.summaryBadResult");
     case "UNKNOWN":
-      return {
-        message: "Unbekannter Fehler bei der Zusammenfassung.",
-        action: "retry",
-        actionLabel: "Erneut versuchen",
-      };
+      return retry("error.summaryUnknown");
     default:
       return null;
   }

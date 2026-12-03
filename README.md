@@ -11,6 +11,7 @@ Chrome-Erweiterung (Manifest V3). Sie transkribiert Sprachnachrichten in WhatsAp
 - **Zusammenfassen:** Ein zweiter Button fasst die Nachricht in ein, zwei Sätzen zusammen und listet Punkte, Aufgaben und Termine auf. Das läuft über denselben Dienst (`/chat/completions`).
 - **Gesprochene Sprache bleibt:** Die Sprache wird automatisch erkannt, es wird nicht übersetzt.
 - **Rückfallweg:** Gespeicherte Audiodateien lassen sich über das Erweiterungssymbol transkribieren.
+- **Deutsch und Englisch:** Die Oberfläche folgt der Sprache des Browsers. Deutsch bei `de-*`, sonst Englisch.
 
 > Inoffizielles Projekt, nicht mit WhatsApp oder Meta verbunden. Die Erweiterung nutzt interne Schnittstellen von WhatsApp Web. Ein WhatsApp-Update kann sie jederzeit brechen. Wie man das prüft und behebt, steht unter [Fehlersuche](#fehlersuche-audiozugriff-in-whatsapp-web-prüfen).
 
@@ -138,7 +139,10 @@ src/
   shared/                       Whisper- und Chat-Client (whisper.ts, summarize.ts, http.ts), Markdown-Renderer,
                                 Fehler/Meldungen, Einstellungen, WAV-Umwandlung, Schlüsselablage
   options/, popup/              Einstellungen und manueller Rückfallweg
+  static/_locales/              Name und Beschreibung im Manifest, Deutsch und Englisch
 ```
+
+Alle Texte der Oberfläche stehen in `src/shared/i18n.ts`, auf Deutsch und Englisch. Fehlt eine englische Übersetzung, schlägt `bun run typecheck` fehl. Einstellungen und Rückfallweg nutzen die Schriften DM Serif Display, Instrument Sans und Fragment Mono (SIL Open Font License). Sie liegen der Erweiterung bei und werden nicht aus dem Netz geladen.
 
 Zuordnung und Nebenläufigkeit: Jeder Zustand ist an die WhatsApp-Nachrichten-ID gebunden (`data-id`), nicht an DOM-Knoten. Neu gerenderte Zeilen, Chatwechsel und nachgeladene Nachrichten finden so immer ihren eigenen Zustand. Pro Nachricht läuft höchstens eine Anfrage. Der Service Worker sperrt doppelte Uploads zusätzlich pro Tab und Nachricht.
 
@@ -152,9 +156,9 @@ bun run test        # Unit-Tests: Whisper-Client, Fehlerzuordnung, Einstellungen
 bun run test:e2e    # Build und End-to-End-Test in Chromium
 ```
 
-Der End-to-End-Test lädt `dist/` in Chromium. Er stellt unter `https://web.whatsapp.com` eine nachgebaute Testseite bereit, mit Nachrichtenzeilen und nachgebildeten internen Modulen, und startet einen Mock-Whisper-Server über HTTPS. Geprüft werden: zwei Nachrichten einzeln samt Kopieren, Doppelklick, Chatwechsel während der Verarbeitung, neu gerenderte Nachrichten, nicht abrufbares Audio, Rate-Limit, nicht unterstütztes Format samt WAV-Umwandlung, Zeitüberschreitung, ungültiger API-Key, fehlende Freigabe, fehlende Konfiguration, der manuelle Rückfallweg, ein lokaler Server über `http://localhost` ohne API-Key, Zusammenfassungen samt Markdown-Darstellung und HTML-Injektion, und die Einstellungsseite samt Dienst-Auswahl.
+Der End-to-End-Test lädt `dist/` in Chromium. Er stellt unter `https://web.whatsapp.com` eine nachgebaute Testseite bereit, mit Nachrichtenzeilen und nachgebildeten internen Modulen, und startet einen Mock-Whisper-Server über HTTPS. Geprüft werden: zwei Nachrichten einzeln samt Kopieren, Doppelklick, Chatwechsel während der Verarbeitung, neu gerenderte Nachrichten, nicht abrufbares Audio, Rate-Limit, nicht unterstütztes Format samt WAV-Umwandlung, Zeitüberschreitung, ungültiger API-Key, fehlende Freigabe, fehlende Konfiguration, der manuelle Rückfallweg, ein lokaler Server über `http://localhost` ohne API-Key, Zusammenfassungen samt Markdown-Darstellung und HTML-Injektion, die Einstellungsseite samt Dienst-Auswahl und die vollständige Übersetzung der Seiten. Die erwarteten Texte kommen aus demselben Wörterbuch wie die Erweiterung, der Test läuft also in beiden Sprachen.
 
-Benötigt werden `ffmpeg` für die Testaudios und `openssl` für das Testzertifikat. Playwright nutzt seinen eigenen Chromium (`bunx playwright install chromium`). Alternativ geben Sie einen vorhandenen Chromium an: `CHROMIUM_PATH=/pfad/zu/Chromium bun run test:e2e`. Weitere Variablen: `HEADED=1` für ein sichtbares Fenster, `DEBUG=1` für Konsolenausgaben, `SCREENSHOTS=<ordner>` für Screenshots.
+Benötigt werden `ffmpeg` für die Testaudios und `openssl` für das Testzertifikat. Playwright nutzt seinen eigenen Chromium (`bunx playwright install chromium`). Alternativ geben Sie einen vorhandenen Chromium an: `CHROMIUM_PATH=/pfad/zu/Chromium bun run test:e2e`. Weitere Variablen: `E2E_LANG=en` oder `E2E_LANG=de` erzwingt die Sprache der Oberfläche (auf macOS über die Einstellung `AppleLanguages` des Testbrowsers, die danach wieder entfernt wird), `HEADED=1` für ein sichtbares Fenster, `DEBUG=1` für Konsolenausgaben, `SCREENSHOTS=<ordner>` für Screenshots.
 
 Der End-to-End-Test ersetzt nicht den Praxistest mit dem echten WhatsApp Web (siehe [Fehlersuche](#fehlersuche-audiozugriff-in-whatsapp-web-prüfen)).
 
