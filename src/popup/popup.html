@@ -32,16 +32,21 @@
 
       <div class="actions">
         <button id="start" type="button" class="primary" disabled>Transkribieren</button>
+        <button id="startSummary" type="button" disabled>Zusammenfassen</button>
         <button id="openTab" type="button" class="link">In eigenem Tab öffnen</button>
       </div>
 
       <section id="progress" class="muted" role="status" aria-live="polite" hidden>
-        <span class="spinner"></span>Wird transkribiert …
+        <span class="spinner"></span><span id="progressText">Wird transkribiert …</span>
       </section>
 
       <section id="result" class="card" hidden>
+        <div id="summary" class="md" hidden></div>
         <p id="transcript" class="transcript"></p>
         <div class="actions result-actions">
+          <span id="resultLabel" class="hint result-label">Transkript</span>
+          <button id="summarize" type="button">Zusammenfassen</button>
+          <button id="toggleTranscript" type="button" aria-expanded="false" hidden>Transkript</button>
           <button id="copy" type="button">Kopieren</button>
         </div>
       </section>

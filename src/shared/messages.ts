@@ -21,15 +21,24 @@ export interface TranscribeRequest {
   isConvertedWav: boolean;
 }
 
+export interface SummarizeRequest {
+  type: "summarize";
+  /** Dedupe key, as for transcribe. */
+  requestKey: string;
+  transcript: string;
+}
+
 export type BackgroundRequest =
   | { type: "preflight" }
   | TranscribeRequest
+  | SummarizeRequest
   | { type: "openOptions"; section?: "permission" }
   | { type: "openManualFallback" };
 
 export interface BackgroundResponseMap {
   preflight: UploadConfig;
   transcribe: { text: string };
+  summarize: { summary: string };
   openOptions: null;
   openManualFallback: null;
 }

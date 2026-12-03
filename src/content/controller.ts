@@ -2,7 +2,8 @@
  * Per-message transcription state, keyed by WhatsApp's message id rather than
  * by DOM node. Re-rendered rows, chat switches and reloaded messages therefore
  * always find the state of their own message, and a message never has more
- * than one request in flight.
+ * than one request in flight. A transcript is kept, so a later summary request
+ * sends only the text and never uploads the audio again.
  */
 import {
   assertWithinSizeLimit,
@@ -12,10 +13,13 @@ import {
 import { type ErrorInfo, toErrorInfo } from "../shared/errors";
 import type { UploadConfig } from "../shared/messages";
 
+export type Phase = "transcribe" | "summarize";
+
 export type MessageState =
-  | { status: "loading" }
-  | { status: "done"; text: string }
-  | { status: "error"; error: ErrorInfo };
+  | { status: "loading"; phase: Phase; text?: string }
+  | { status: "done"; text: string; summary?: string }
+  /** `text` survives a failed summary; `summarize` tells a retry what was asked for. */
+  | { status: "error"; error: ErrorInfo; text?: string; summarize: boolean };
 
 export interface UploadRequest {
   requestKey: string;
@@ -30,10 +34,13 @@ export interface TranscriptionDeps {
   fetchAudio(messageId: string): Promise<{ data: ArrayBuffer; mimeType: string }>;
   convertToWav(data: ArrayBuffer): Promise<Blob>;
   upload(request: UploadRequest): Promise<string>;
+  summarize(requestKey: string, transcript: string): Promise<string>;
 }
 
 export interface StartOptions {
   forceWav?: boolean;
+  /** Also summarise; an existing transcript is reused. */
+  summarize?: boolean;
 }
 
 export class TranscriptionController {
@@ -59,14 +66,44 @@ export class TranscriptionController {
     return () => this.listeners.delete(listener);
   }
 
-  /** Starts a transcription unless one is already running for this message. */
+  /**
+   * Transcribes and, if asked, summarises a message. Returns null when nothing
+   * starts: a request is already running, or the result already exists.
+   */
   start(messageId: string, options: StartOptions = {}): Promise<void> | null {
-    if (this.isBusy(messageId)) return null;
-    this.set(messageId, { status: "loading" });
-    return this.run(messageId, options);
+    const current = this.states.get(messageId);
+    if (current?.status === "loading") return null;
+    const wantSummary = options.summarize === true;
+    const transcript = current?.status === "done" || current?.status === "error" ? current.text : undefined;
+
+    if (transcript !== undefined) {
+      if (!wantSummary && current?.status === "done") return null;
+      if (wantSummary && current?.status === "done" && current.summary) return null;
+      if (wantSummary) return this.summarizeText(messageId, transcript);
+    }
+    this.set(messageId, { status: "loading", phase: "transcribe" });
+    return this.run(messageId, options, wantSummary);
   }
 
-  private async run(messageId: string, options: StartOptions): Promise<void> {
+  private async run(messageId: string, options: StartOptions, wantSummary: boolean): Promise<void> {
+    const text = await this.transcribe(messageId, options, wantSummary);
+    if (text === null) return;
+    if (wantSummary) await this.summarizeText(messageId, text);
+    else this.set(messageId, { status: "done", text });
+  }
+
+  private async summarizeText(messageId: string, text: string): Promise<void> {
+    this.set(messageId, { status: "loading", phase: "summarize", text });
+    try {
+      const summary = await this.deps.summarize(messageId, text);
+      this.set(messageId, { status: "done", text, summary });
+    } catch (error) {
+      this.set(messageId, { status: "error", error: { ...toErrorInfo(error), stage: "summary" }, text, summarize: true });
+    }
+  }
+
+  /** The transcript, or null after storing the error state. */
+  private async transcribe(messageId: string, options: StartOptions, wantSummary: boolean): Promise<string | null> {
     let usedWav = false;
     try {
       const config = await this.deps.preflight();
@@ -87,20 +124,21 @@ export class TranscriptionController {
       }
       assertWithinSizeLimit(blob.size, config.maxFileSizeBytes);
 
-      const text = await this.deps.upload({
+      return await this.deps.upload({
         requestKey: messageId,
         audio: blob,
         mimeType,
         filename,
         isConvertedWav: usedWav,
       });
-      this.set(messageId, { status: "done", text });
     } catch (error) {
       const info = toErrorInfo(error);
       this.set(messageId, {
         status: "error",
         error: info.code === "UNSUPPORTED_FORMAT" && usedWav ? { ...info, wavTried: true } : info,
+        summarize: wantSummary,
       });
+      return null;
     }
   }
 

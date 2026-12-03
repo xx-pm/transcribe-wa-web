@@ -4,7 +4,8 @@
  * returns the transcript in that language.
  */
 import { type ErrorInfo, TranscriptionError } from "./errors";
-import { apiHost, isLocalBaseUrl, transcriptionEndpoint } from "./settings";
+import { postToService } from "./http";
+import { transcriptionEndpoint } from "./settings";
 
 export interface TranscribeParams {
   baseUrl: string;
@@ -19,61 +20,25 @@ export interface TranscribeParams {
 }
 
 export async function transcribe(params: TranscribeParams): Promise<string> {
-  const fetchImpl = params.fetchImpl ?? fetch;
   const form = new FormData();
   form.append("file", params.audio, params.filename);
   form.append("model", params.model);
   form.append("response_format", "json");
 
-  const controller = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, params.timeoutMs);
-
-  try {
-    let response: Response;
-    try {
-      response = await fetchImpl(transcriptionEndpoint(params.baseUrl), {
-        method: "POST",
-        // Local servers often run without a key; an empty Bearer token would confuse some of them.
-        headers: params.apiKey ? { Authorization: `Bearer ${params.apiKey}` } : {},
-        body: form,
-        signal: controller.signal,
-        credentials: "omit",
-        cache: "no-store",
-      });
-    } catch (error) {
-      if (timedOut) throw new TranscriptionError({ code: "TIMEOUT" });
-      throw new TranscriptionError({
-        code: "NETWORK",
-        // A refused connection to localhost almost always means the server is not running.
-        detail: isLocalBaseUrl(params.baseUrl)
-          ? `Unter ${apiHost(params.baseUrl)} antwortet kein Server. Läuft der lokale Whisper-Server?`
-          : error instanceof Error
-            ? error.message
-            : String(error),
-      });
-    }
-
-    let bodyText: string;
-    try {
-      bodyText = await response.text();
-    } catch (error) {
-      if (timedOut) throw new TranscriptionError({ code: "TIMEOUT" });
-      throw new TranscriptionError({ code: "NETWORK", detail: String(error) });
-    }
-
-    if (!response.ok) {
-      throw new TranscriptionError(
-        mapHttpError(response.status, bodyText, response.headers, params.isConvertedWav ?? false),
-      );
-    }
-    return parseTranscriptionResponse(bodyText);
-  } finally {
-    clearTimeout(timer);
+  const response = await postToService({
+    baseUrl: params.baseUrl,
+    url: transcriptionEndpoint(params.baseUrl),
+    apiKey: params.apiKey,
+    body: form,
+    timeoutMs: params.timeoutMs,
+    fetchImpl: params.fetchImpl,
+  });
+  if (!response.ok) {
+    throw new TranscriptionError(
+      mapHttpError(response.status, response.bodyText, response.headers, params.isConvertedWav ?? false),
+    );
   }
+  return parseTranscriptionResponse(response.bodyText);
 }
 
 /** Extracts the transcript; empty or malformed bodies are errors. */
@@ -164,7 +129,7 @@ export function parseRetryAfter(headers: Headers): number | undefined {
   return Math.max(0, Math.ceil((date - Date.now()) / 1000));
 }
 
-function truncate(text: string, max = 300): string {
+export function truncate(text: string, max = 300): string {
   const clean = text.replace(/\s+/g, " ").trim();
   return clean.length > max ? `${clean.slice(0, max)} …` : clean;
 }

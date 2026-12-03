@@ -16,6 +16,7 @@ Chrome extension (MV3, TypeScript, Bun) that transcribes WhatsApp Web voice mess
 - Only the service worker reads the API key and calls the API. The key is stored in extension-origin IndexedDB (`shared/secret-store.ts`), **not** in `chrome.storage.local`, because content scripts can read storage.local and `setAccessLevel` is unavailable for local in current Chrome.
 - Base URLs must be `https://`, except `http://localhost` and `http://127.0.0.1` (local Whisper servers, no API key required, no `Authorization` header sent). The loopback list in `shared/settings.ts` must match the http entries in the manifest's `optional_host_permissions`; a unit test checks this. A stored API key is only reused for the host it was saved for.
 - Never throw at service-worker top level: listeners registered after a throw are lost.
+- Summaries are model output derived from untrusted chat content: render them only through `shared/markdown.ts` (DOM nodes + `textContent`, no links, no raw HTML). Never use `innerHTML` for them. A summary reuses the stored transcript; never upload the audio again for it.
 - Render provider/transcript text only via `textContent`. Do not log audio, transcripts or message ids (they contain phone numbers).
 - Content scripts are bundled as IIFE (classic scripts); the service worker is ESM.
 - Errors cross contexts as plain `ErrorInfo`; user text + action come from `describeError()` in `shared/errors.ts`.

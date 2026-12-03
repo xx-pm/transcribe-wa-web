@@ -22,6 +22,7 @@ export type ErrorCode =
   | "AUDIO_UNAVAILABLE"
   | "CONVERSION_FAILED"
   | "EXTENSION_RELOADED"
+  | "SUMMARY_NOT_CONFIGURED"
   | "UNKNOWN";
 
 export interface ErrorInfo {
@@ -34,6 +35,8 @@ export interface ErrorInfo {
   /** For FILE_TOO_LARGE: actual and allowed size in bytes. */
   sizeBytes?: number;
   limitBytes?: number;
+  /** Set when the error happened while summarising a transcript, not while transcribing. */
+  stage?: "summary";
 }
 
 export class TranscriptionError extends Error {
@@ -92,7 +95,17 @@ export function formatFileSize(bytes: number): string {
 
 /** User-facing German message and the matching follow-up action for an error. */
 export function describeError(info: ErrorInfo): ErrorPresentation {
+  if (info.stage === "summary") {
+    const summary = describeSummaryError(info);
+    if (summary) return summary;
+  }
   switch (info.code) {
+    case "SUMMARY_NOT_CONFIGURED":
+      return {
+        message: "Für Zusammenfassungen ist noch kein Modell eingestellt.",
+        action: "open-settings",
+        actionLabel: "Einstellungen öffnen",
+      };
     case "NOT_CONFIGURED":
       return {
         message: "Bitte zuerst den Transkriptionsdienst in den Einstellungen einrichten.",
@@ -212,5 +225,38 @@ export function describeError(info: ErrorInfo): ErrorPresentation {
         action: "retry",
         actionLabel: "Erneut versuchen",
       };
+  }
+}
+
+/** Summary-specific wording where the transcription text would mislead. */
+function describeSummaryError(info: ErrorInfo): ErrorPresentation | null {
+  switch (info.code) {
+    case "MODEL_NOT_FOUND":
+      return {
+        message: "Der Dienst kennt das Modell für Zusammenfassungen nicht.",
+        action: "open-settings",
+        actionLabel: "Modell prüfen",
+      };
+    case "ENDPOINT_NOT_FOUND":
+      return {
+        message: "Der Dienst bietet keinen Chat-Endpunkt (/chat/completions) für Zusammenfassungen.",
+        action: "open-settings",
+        actionLabel: "Einstellungen prüfen",
+      };
+    case "EMPTY_RESULT":
+    case "BAD_RESPONSE":
+      return {
+        message: "Der Dienst hat keine brauchbare Zusammenfassung geliefert.",
+        action: "retry",
+        actionLabel: "Erneut versuchen",
+      };
+    case "UNKNOWN":
+      return {
+        message: "Unbekannter Fehler bei der Zusammenfassung.",
+        action: "retry",
+        actionLabel: "Erneut versuchen",
+      };
+    default:
+      return null;
   }
 }

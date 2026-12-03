@@ -40,6 +40,10 @@ const controller = new TranscriptionController({
     });
     return text;
   },
+  summarize: async (requestKey, transcript) => {
+    const { summary } = await callBackground({ type: "summarize", requestKey, transcript });
+    return summary;
+  },
 });
 
 const views = new Set<TranscriptView>();
@@ -47,12 +51,15 @@ const classification = new Map<string, { value: ClassifyEntry; at: number }>();
 const classifying = new Set<string>();
 
 function handleAction(messageId: string, action: ErrorAction, error: { code: string }): void {
+  // A retry repeats what was asked for: transcription only, or with summary.
+  const state = controller.get(messageId);
+  const summarize = state?.status === "error" && state.summarize;
   switch (action) {
     case "retry":
-      controller.start(messageId);
+      controller.start(messageId, { summarize });
       break;
     case "retry-as-wav":
-      controller.start(messageId, { forceWav: true });
+      controller.start(messageId, { forceWav: true, summarize });
       break;
     case "open-settings":
       void callBackground({
@@ -72,7 +79,8 @@ function handleAction(messageId: string, action: ErrorAction, error: { code: str
 }
 
 const callbacks = {
-  onTranscribe: (messageId: string, options: { forceWav?: boolean }) => controller.start(messageId, options),
+  onTranscribe: (messageId: string, options: { forceWav?: boolean; summarize?: boolean }) =>
+    controller.start(messageId, options),
   onAction: handleAction,
 };
 
@@ -143,6 +151,7 @@ function scan(): void {
         view.attach(target);
         views.add(view);
       }
+      view.setOutgoing(target.outgoing);
       view.setTheme(dark);
       view.render(controller.get(messageId));
       alignWithBubble(view, target.parent);

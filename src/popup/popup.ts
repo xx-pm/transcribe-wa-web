@@ -4,6 +4,7 @@
  */
 import { bytesToBase64, convertToWav } from "../shared/audio";
 import { type ErrorInfo, describeError, formatFileSize } from "../shared/errors";
+import { renderMarkdown } from "../shared/markdown";
 import { callBackground } from "../shared/messages";
 import { type MessageState, TranscriptionController } from "../content/controller";
 
@@ -21,9 +22,15 @@ const fileInput = $<HTMLInputElement>("file");
 const drop = $<HTMLLabelElement>("drop");
 const dropLabel = $<HTMLSpanElement>("dropLabel");
 const startButton = $<HTMLButtonElement>("start");
+const startSummaryButton = $<HTMLButtonElement>("startSummary");
 const progress = $<HTMLElement>("progress");
+const progressText = $<HTMLElement>("progressText");
 const result = $<HTMLElement>("result");
+const summary = $<HTMLDivElement>("summary");
 const transcript = $<HTMLParagraphElement>("transcript");
+const resultLabel = $<HTMLSpanElement>("resultLabel");
+const summarizeButton = $<HTMLButtonElement>("summarize");
+const toggleTranscript = $<HTMLButtonElement>("toggleTranscript");
 const copyButton = $<HTMLButtonElement>("copy");
 const errorBox = $<HTMLElement>("error");
 const errorMessage = $<HTMLParagraphElement>("errorMessage");
@@ -53,6 +60,10 @@ const controller = new TranscriptionController({
     });
     return text;
   },
+  summarize: async (requestKey, text) => {
+    const response = await callBackground({ type: "summarize", requestKey, transcript: text });
+    return response.summary;
+  },
 });
 
 controller.subscribe((key) => {
@@ -63,18 +74,36 @@ function fileKey(file: File): string {
   return `manual:${file.name}:${file.size}:${file.lastModified}`;
 }
 
+/** What "Kopieren" copies: the summary if there is one, else the transcript. */
+let copyText = "";
+
 function render(state: MessageState | undefined): void {
-  progress.hidden = state?.status !== "loading";
-  result.hidden = state?.status !== "done";
+  const loading = state?.status === "loading";
+  progress.hidden = !loading;
+  if (loading) progressText.textContent = state.phase === "summarize" ? "Wird zusammengefasst …" : "Wird transkribiert …";
   errorBox.hidden = state?.status !== "error";
-  startButton.disabled = !selectedFile || state?.status === "loading";
-  if (state?.status === "done") transcript.textContent = state.text;
-  if (state?.status === "error") renderError(state.error);
+  startButton.disabled = startSummaryButton.disabled = !selectedFile || loading;
+
+  const text = state && state.status !== "loading" ? state.text : undefined;
+  const summaryText = state?.status === "done" ? state.summary : undefined;
+  result.hidden = text === undefined;
+  if (text !== undefined) {
+    transcript.textContent = text;
+    summary.hidden = summaryText === undefined;
+    summary.replaceChildren(summaryText === undefined ? "" : renderMarkdown(summaryText));
+    transcript.hidden = summaryText !== undefined;
+    toggleTranscript.hidden = summaryText === undefined;
+    toggleTranscript.setAttribute("aria-expanded", "false");
+    summarizeButton.hidden = summaryText !== undefined || state?.status === "error";
+    resultLabel.textContent = summaryText === undefined ? "Transkript" : "Zusammenfassung";
+    copyText = summaryText ?? text;
+  }
+  if (state?.status === "error") renderError(state.error, state.summarize);
 }
 
 let pendingAction: (() => void) | null = null;
 
-function renderError(error: ErrorInfo): void {
+function renderError(error: ErrorInfo, summarize: boolean): void {
   const { message, action, actionLabel } = describeError(error);
   errorMessage.textContent = message;
   errorDetail.textContent = error.code === "PERMISSION_MISSING" ? "" : (error.detail ?? "");
@@ -87,9 +116,9 @@ function renderError(error: ErrorInfo): void {
     pendingAction = () => openOptions(error.code === "PERMISSION_MISSING");
     errorRetry.hidden = false;
   } else if (action === "retry") {
-    pendingAction = () => start();
+    pendingAction = () => start(false, summarize);
   } else if (action === "retry-as-wav") {
-    pendingAction = () => start(true);
+    pendingAction = () => start(true, summarize);
   }
   if (pendingAction && actionLabel) {
     errorAction.textContent = actionLabel;
@@ -105,9 +134,9 @@ function selectFile(file: File | undefined): void {
   render(controller.get(currentKey));
 }
 
-function start(forceWav = false): void {
+function start(forceWav = false, summarize = false): void {
   if (!selectedFile || !currentKey) return;
-  controller.start(currentKey, { forceWav });
+  controller.start(currentKey, { forceWav, summarize });
 }
 
 function openOptions(permission = false): void {
@@ -127,11 +156,20 @@ drop.addEventListener("drop", (event) => {
 });
 
 startButton.addEventListener("click", () => start());
+startSummaryButton.addEventListener("click", () => start(false, true));
+summarizeButton.addEventListener("click", () => start(false, true));
+toggleTranscript.addEventListener("click", () => {
+  transcript.hidden = !transcript.hidden;
+  toggleTranscript.setAttribute("aria-expanded", String(!transcript.hidden));
+});
 errorAction.addEventListener("click", () => pendingAction?.());
-errorRetry.addEventListener("click", () => start());
+errorRetry.addEventListener("click", () => {
+  const state = currentKey ? controller.get(currentKey) : undefined;
+  start(false, state?.status === "error" && state.summarize);
+});
 copyButton.addEventListener("click", async () => {
   try {
-    await navigator.clipboard.writeText(transcript.textContent ?? "");
+    await navigator.clipboard.writeText(copyText);
     copyButton.textContent = "Kopiert";
   } catch {
     copyButton.textContent = "Kopieren nicht möglich";

@@ -1,4 +1,5 @@
 import { WAV_SAMPLE_RATE, bytesToBase64, encodeWav } from "../shared/audio";
+import { chatEndpoint } from "../shared/summarize";
 import { describeError, toErrorInfo } from "../shared/errors";
 import { callBackground } from "../shared/messages";
 import {
@@ -42,6 +43,9 @@ const keyState = $<HTMLParagraphElement>("keyState");
 const modelInput = $<HTMLInputElement>("model");
 const modelSuggestions = $<HTMLDataListElement>("modelSuggestions");
 const modelHint = $<HTMLParagraphElement>("modelHint");
+const summaryModelInput = $<HTMLInputElement>("summaryModel");
+const summaryModelSuggestions = $<HTMLDataListElement>("summaryModelSuggestions");
+const summaryModelHint = $<HTMLParagraphElement>("summaryModelHint");
 const uploadFormat = $<HTMLSelectElement>("uploadFormat");
 const maxFileSizeMb = $<HTMLInputElement>("maxFileSizeMb");
 const timeoutSec = $<HTMLInputElement>("timeoutSec");
@@ -89,12 +93,24 @@ function updateKeyUi(): void {
   }
 }
 
+function updateSummaryHint(id: ProviderId): void {
+  const endpoint = validateBaseUrl(baseUrlInput.value).ok ? chatEndpoint(baseUrlInput.value) : "{Base URL}/chat/completions";
+  summaryModelHint.textContent =
+    id === "local"
+      ? `Speaches kann nur transkribieren. Für Zusammenfassungen braucht der Server einen Chat-Endpunkt (${endpoint}), etwa LocalAI. Sonst leer lassen.`
+      : `Chat-Modell für „Zusammenfassen“, gesendet an ${endpoint}. Leer lassen, wenn der Dienst keine Chat-Modelle anbietet.`;
+}
+
 function updateProviderUi(): void {
   const id = providerSelect.value as ProviderId;
+  updateSummaryHint(id);
   providerHint.textContent = PROVIDER_HINTS[id];
   const preset = presetById(id);
   modelSuggestions.replaceChildren(
     ...(preset?.models ?? []).map((model) => Object.assign(document.createElement("option"), { value: model })),
+  );
+  summaryModelSuggestions.replaceChildren(
+    ...(preset?.summaryModels ?? []).map((model) => Object.assign(document.createElement("option"), { value: model })),
   );
   const examples = preset?.models.slice(0, 2) ?? ["whisper-1", "whisper-large-v3"];
   modelHint.replaceChildren(
@@ -112,6 +128,10 @@ function applyProvider(id: ProviderId): void {
   const preset = presetById(id);
   const presetModels = PROVIDER_PRESETS.flatMap((p) => p.models);
   const modelIsPresetDefault = !modelInput.value.trim() || presetModels.includes(modelInput.value.trim());
+  const summaryModels = PROVIDER_PRESETS.flatMap((p) => p.summaryModels);
+  const summaryIsPresetDefault =
+    !summaryModelInput.value.trim() || summaryModels.includes(summaryModelInput.value.trim());
+  if (summaryIsPresetDefault) summaryModelInput.value = preset?.defaultSummaryModel ?? "";
   if (preset) {
     baseUrlInput.value = preset.baseUrl;
     if (modelIsPresetDefault) modelInput.value = preset.defaultModel;
@@ -129,6 +149,7 @@ function fill(settings: Settings): void {
   apiKeyInput.value = "";
   deleteKeyButton.disabled = !settings.apiKey;
   modelInput.value = settings.model;
+  summaryModelInput.value = settings.summaryModel;
   uploadFormat.value = settings.uploadFormat;
   maxFileSizeMb.value = String(settings.maxFileSizeMb);
   timeoutSec.value = String(settings.timeoutSec);
@@ -140,6 +161,7 @@ function readForm(): Settings {
     baseUrl: baseUrlInput.value.trim(),
     apiKey: apiKeyInput.value.trim() || reusableKey(),
     model: modelInput.value.trim(),
+    summaryModel: summaryModelInput.value.trim(),
     uploadFormat: uploadFormat.value === "wav" ? "wav" : "original",
     maxFileSizeMb: Number(maxFileSizeMb.value),
     timeoutSec: Number(timeoutSec.value),
@@ -265,6 +287,11 @@ testButton.addEventListener("click", async () => {
   setStatus("Verbindung wird getestet …");
   // One second of silence: checks URL, key, model and access without real audio.
   const silence = new Uint8Array(encodeWav(new Float32Array(WAV_SAMPLE_RATE), WAV_SAMPLE_RATE));
+  const errorText = (error: unknown): string => {
+    const info = toErrorInfo(error);
+    const { message } = describeError(info);
+    return info.detail && info.code !== "PERMISSION_MISSING" ? `${message} (${info.detail})` : message;
+  };
   try {
     await callBackground({ type: "preflight" });
     await callBackground({
@@ -274,16 +301,25 @@ testButton.addEventListener("click", async () => {
       mimeType: "audio/wav",
       filename: "connection-test.wav",
       isConvertedWav: true,
+    }).catch((error: unknown) => {
+      // Silence has no words, so an empty result proves the connection works.
+      if (toErrorInfo(error).code !== "EMPTY_RESULT") throw error;
     });
-    setStatus("Verbindung funktioniert.", "ok");
   } catch (error) {
-    const info = toErrorInfo(error);
-    if (info.code === "EMPTY_RESULT") {
-      setStatus("Verbindung funktioniert (in der Stille wurde erwartungsgemäß kein Text erkannt).", "ok");
-    } else {
-      const { message } = describeError(info);
-      setStatus(info.detail && info.code !== "PERMISSION_MISSING" ? `${message} (${info.detail})` : message, "error");
-    }
+    setStatus(errorText(error), "error");
+    testButton.disabled = false;
+    return;
+  }
+  if (!saved.summaryModel) {
+    setStatus("Verbindung funktioniert. Für Zusammenfassungen ist kein Modell eingestellt.", "ok");
+    testButton.disabled = false;
+    return;
+  }
+  try {
+    await callBackground({ type: "summarize", requestKey: "connection-test", transcript: "Hallo, das ist ein kurzer Test der Verbindung." });
+    setStatus("Verbindung funktioniert, für Transkription und Zusammenfassung.", "ok");
+  } catch (error) {
+    setStatus(`Transkription funktioniert, Zusammenfassung nicht: ${errorText(error)}`, "warn");
   } finally {
     testButton.disabled = false;
   }
