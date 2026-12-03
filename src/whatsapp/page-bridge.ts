@@ -183,13 +183,66 @@ type Strategy = { name: string; run: (msg: Loose, messageId: string) => Promise<
  */
 class Unavailable extends Error {}
 
+/** Type and size of a value for failure reasons; never its content. */
+function describeValue(value: Loose): string {
+  if (value == null) return String(value);
+  if (value instanceof Blob) return `Blob(${value.size})`;
+  if (value instanceof ArrayBuffer) return `ArrayBuffer(${value.byteLength})`;
+  if (ArrayBuffer.isView(value)) return `${value.constructor.name}(${value.byteLength})`;
+  return typeof value === "object" ? (value.constructor?.name ?? "object") : typeof value;
+}
+
+/** Method names along the prototype chain, for opaque holders whose API changes between versions. */
+function methodNames(obj: Loose): string[] {
+  const names = new Set<string>();
+  for (let proto = obj; proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {
+    for (const name of Object.getOwnPropertyNames(proto)) {
+      if (name === "constructor") continue;
+      const descriptor = Object.getOwnPropertyDescriptor(proto, name);
+      if (typeof descriptor?.value === "function") names.add(name);
+    }
+  }
+  return [...names];
+}
+
+const READER_METHOD = /blob|buffer|bytes|data/i;
+const DESTRUCTIVE_METHOD = /release|revoke|free|delete|dispose|clear|set|write|destroy|close/i;
+
+/**
+ * Decrypted bytes from WhatsApp's opaque media holder ("OpaqueData"). Known
+ * shapes first; then plain Blob/ArrayBuffer fields, then read-only looking
+ * zero-argument methods such as forceToBlob or getBlob.
+ */
+async function bytesFromOpaque(holder: Loose): Promise<ArrayBuffer | null> {
+  if (!holder) return null;
+  const direct = await toArrayBuffer(holder);
+  if (direct) return direct;
+  if (typeof holder.forceToBlob === "function") return toArrayBuffer(await holder.forceToBlob());
+  for (const key of Object.keys(holder)) {
+    const value = holder[key];
+    if (value instanceof Blob || value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
+      const buffer = await toArrayBuffer(value);
+      if (buffer && buffer.byteLength > 0) return buffer;
+    }
+  }
+  for (const name of methodNames(holder)) {
+    if (!READER_METHOD.test(name) || DESTRUCTIVE_METHOD.test(name) || holder[name].length > 0) continue;
+    try {
+      const buffer = await toArrayBuffer(await holder[name]());
+      if (buffer && buffer.byteLength > 0) return buffer;
+    } catch {
+      // Not a reader after all; try the next one.
+    }
+  }
+  return null;
+}
+
 /** WhatsApp stores the decrypted media in different shapes depending on version. */
 async function decryptedFromMediaData(mediaData: Loose): Promise<ArrayBuffer | null> {
   if (!mediaData) return null;
   const blob = mediaData.mediaBlob;
-  if (blob instanceof Blob) return blob.arrayBuffer();
-  if (typeof blob?.forceToBlob === "function") return toArrayBuffer(await blob.forceToBlob());
-  if (blob?.blob instanceof Blob) return blob.blob.arrayBuffer();
+  const fromBlob = await bytesFromOpaque(blob);
+  if (fromBlob && fromBlob.byteLength > 0) return fromBlob;
   // Object URLs of the decrypted file (same origin, created by WhatsApp itself).
   for (const key of ["renderableUrl", "audioUrl", "url"]) {
     const url = mediaData[key];
@@ -216,7 +269,10 @@ const cachedBlob: Strategy = {
       const buffer = await decryptedFromMediaData(holder);
       if (buffer && buffer.byteLength > 0) return buffer;
     }
-    throw new Unavailable(`not decrypted yet (mediaStage ${mediaStage(msg) || "?"})`);
+    const blob = msg.mediaData?.mediaBlob ?? msg.mediaObject?.mediaBlob;
+    throw new Unavailable(
+      `no bytes (mediaStage ${mediaStage(msg) || "?"}, mediaBlob ${describeValue(blob)} [${blob ? methodNames(blob).slice(0, 12).join(" ") : ""}])`,
+    );
   },
 };
 
@@ -271,8 +327,8 @@ const downloadManager: Strategy = {
       signal: new AbortController().signal,
       downloadQpl: noopQpl,
     });
-    const buffer = await toArrayBuffer(data);
-    if (!buffer) throw new Unavailable(`unexpected result ${Object.prototype.toString.call(data)}`);
+    const buffer = (await toArrayBuffer(data)) ?? (await bytesFromOpaque(data));
+    if (!buffer || buffer.byteLength === 0) throw new Unavailable(`empty result ${describeValue(data)}`);
     return buffer;
   },
 };
