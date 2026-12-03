@@ -176,6 +176,13 @@ async function toArrayBuffer(value: unknown): Promise<ArrayBuffer | null> {
 
 type Strategy = { name: string; run: (msg: Loose, messageId: string) => Promise<ArrayBuffer | null> };
 
+/**
+ * A strategy that cannot run says why, so `[WVT] audio retrieval failed` names
+ * the missing piece after a WhatsApp update. Reasons hold module and field
+ * names only, never message content or ids.
+ */
+class Unavailable extends Error {}
+
 /** WhatsApp stores the decrypted media in different shapes depending on version. */
 async function decryptedFromMediaData(mediaData: Loose): Promise<ArrayBuffer | null> {
   if (!mediaData) return null;
@@ -194,31 +201,69 @@ async function decryptedFromMediaData(mediaData: Loose): Promise<ArrayBuffer | n
   return null;
 }
 
+/** Newer versions keep media state on `mediaObject`, older ones on `mediaData`. */
+function mediaHolders(msg: Loose): Loose[] {
+  return [msg.mediaData, msg.mediaObject, msg.mediaObject?.mediaData].filter(Boolean);
+}
+
 /** Audio WhatsApp already decrypted (e.g. after the message was played). */
 const cachedBlob: Strategy = {
   name: "cached-media-blob",
-  run: async (msg) => decryptedFromMediaData(msg.mediaData),
+  run: async (msg) => {
+    const holders = mediaHolders(msg);
+    if (holders.length === 0) throw new Unavailable("no mediaData/mediaObject");
+    for (const holder of holders) {
+      const buffer = await decryptedFromMediaData(holder);
+      if (buffer && buffer.byteLength > 0) return buffer;
+    }
+    throw new Unavailable(`not decrypted yet (mediaStage ${mediaStage(msg) || "?"})`);
+  },
 };
 
+function mediaStage(msg: Loose): string {
+  for (const holder of mediaHolders(msg)) if (holder.mediaStage) return String(holder.mediaStage);
+  return "";
+}
+
 function mediaMimeType(msg: Loose): string {
-  return msg.mimetype || msg.mediaData?.mimetype || "audio/ogg; codecs=opus";
+  return msg.mimetype || msg.mediaData?.mimetype || msg.mediaObject?.mimetype || "audio/ogg; codecs=opus";
+}
+
+/** First value of `field` on the message or its media holders. */
+function mediaField(msg: Loose, field: string): Loose {
+  for (const source of [msg, ...mediaHolders(msg)]) {
+    const value = source?.[field];
+    if (value != null && value !== "") return value;
+  }
+  return undefined;
+}
+
+/** The download manager has been exported as a named object, a default export and the module itself. */
+function findDownloadManager(): Loose {
+  const mod = requireModule(WA_MODULES.downloadManager);
+  if (!mod) throw new Unavailable(`module ${WA_MODULES.downloadManager} missing`);
+  const candidates = [mod.downloadManager, mod.default?.downloadManager, mod.DownloadManager, mod.default, mod];
+  const manager = candidates.find((c) => typeof c?.downloadAndMaybeDecrypt === "function");
+  if (!manager) throw new Unavailable(`no downloadAndMaybeDecrypt (exports: ${Object.keys(mod).slice(0, 8).join(", ")})`);
+  return manager;
 }
 
 /** Download and decrypt the media directly; does not touch the UI. */
 const downloadManager: Strategy = {
   name: "download-manager",
   run: async (msg) => {
-    const manager = requireModule(WA_MODULES.downloadManager)?.downloadManager;
-    if (typeof manager?.downloadAndMaybeDecrypt !== "function" || !msg.directPath || !msg.mediaKey) {
-      return null;
-    }
+    const manager = findDownloadManager();
+    const directPath = mediaField(msg, "directPath");
+    const mediaKey = mediaField(msg, "mediaKey");
+    const missing = [!directPath && "directPath", !mediaKey && "mediaKey"].filter(Boolean);
+    if (missing.length > 0) throw new Unavailable(`message has no ${missing.join("/")}`);
     const noopQpl = { addAnnotations: () => noopQpl, addPoint: () => noopQpl };
     const data = await manager.downloadAndMaybeDecrypt({
-      directPath: msg.directPath,
-      encFilehash: msg.encFilehash,
-      filehash: msg.filehash,
-      mediaKey: msg.mediaKey,
-      mediaKeyTimestamp: msg.mediaKeyTimestamp,
+      directPath,
+      encFilehash: mediaField(msg, "encFilehash"),
+      filehash: mediaField(msg, "filehash"),
+      mediaKey,
+      mediaKeyTimestamp: mediaField(msg, "mediaKeyTimestamp"),
       type: msg.type,
       // Newer WhatsApp versions validate the mimetype against the media type and
       // otherwise assume application/octet-stream ("Unexpected mimetype … for media type ptt").
@@ -226,7 +271,9 @@ const downloadManager: Strategy = {
       signal: new AbortController().signal,
       downloadQpl: noopQpl,
     });
-    return toArrayBuffer(data);
+    const buffer = await toArrayBuffer(data);
+    if (!buffer) throw new Unavailable(`unexpected result ${Object.prototype.toString.call(data)}`);
+    return buffer;
   },
 };
 
@@ -239,17 +286,20 @@ const MODEL_DOWNLOAD_WAIT_MS = 15_000;
 const modelDownload: Strategy = {
   name: "model-download",
   run: async (msg) => {
-    if (typeof msg.downloadMedia !== "function") return null;
-    await msg.downloadMedia({ downloadEvenIfExpensive: true, rmrReason: 1, isUserInitiated: true });
+    const owner = [msg, msg.mediaObject, msg.mediaData].find((o) => typeof o?.downloadMedia === "function");
+    if (!owner) throw new Unavailable("no downloadMedia()");
+    await owner.downloadMedia({ downloadEvenIfExpensive: true, rmrReason: 1, isUserInitiated: true });
     const deadline = Date.now() + MODEL_DOWNLOAD_WAIT_MS;
     while (Date.now() < deadline) {
-      const buffer = await decryptedFromMediaData(msg.mediaData);
-      if (buffer && buffer.byteLength > 0) return buffer;
-      const stage = String(msg.mediaData?.mediaStage ?? "");
+      for (const holder of mediaHolders(msg)) {
+        const buffer = await decryptedFromMediaData(holder);
+        if (buffer && buffer.byteLength > 0) return buffer;
+      }
+      const stage = mediaStage(msg);
       if (/ERROR|EXPIRED|NEED_POKE/i.test(stage)) throw new Error(`mediaStage ${stage}`);
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
-    return null;
+    throw new Unavailable(`no data after ${MODEL_DOWNLOAD_WAIT_MS / 1000} s (mediaStage ${mediaStage(msg) || "?"})`);
   },
 };
 
@@ -258,8 +308,9 @@ const playedAudioElement: Strategy = {
   name: "dom-audio-element",
   run: async (_msg, messageId) => {
     const row = findRowByMessageId(messageId);
-    const audio = row ? findPlayedAudio(row) : null;
-    if (!audio?.src) return null;
+    if (!row) throw new Unavailable("row not found");
+    const audio = findPlayedAudio(row);
+    if (!audio?.src) throw new Unavailable("no <audio> in row (message not played)");
     const response = await fetch(audio.src);
     return response.ok ? response.arrayBuffer() : null;
   },
@@ -291,10 +342,12 @@ async function fetchAudio(messageId: string): Promise<FetchAudioResult> {
         if (buffer && buffer.byteLength > 0) return { buffer, mimeType, strategy: strategy.name };
         failures.push(`${strategy.name}: ${t("detail.strategyUnavailable")}`);
       } catch (error) {
+        if (!(error instanceof Unavailable)) console.warn(`[WVT] ${strategy.name} threw`, error);
         failures.push(`${strategy.name}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-    console.warn("[WVT] audio retrieval failed", failures);
+    // Joined into one string so the console shows the reasons without expanding an array.
+    console.warn(`[WVT] audio retrieval failed: ${failures.join("; ")}`);
     throw new BridgeFailure("download_failed", failures.join("; "));
   }
 
