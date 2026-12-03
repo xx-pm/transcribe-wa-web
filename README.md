@@ -113,6 +113,8 @@ Unterstützt werden alle Formate, die der Dienst annimmt, etwa `.ogg`, `.opus`, 
 
 ## Datenschutz
 
+Die vollständige Datenschutzerklärung steht in [PRIVACY.md](PRIVACY.md).
+
 - Gesendet wird nur die Audiodatei, die Sie ausdrücklich auswählen, und nur an den eingestellten HTTPS-Host oder den lokalen Server auf `localhost`.
 - Den API-Key liest ausschließlich der Service Worker der Erweiterung. Er liegt in der IndexedDB des Erweiterungs-Origins (`chrome-extension://…`). Content Scripts auf WhatsApp Web laufen im Origin der Seite und kommen an ihn nicht heran. `chrome.storage.local` wäre für Content Scripts lesbar.
 - Audiodaten und Transkripte werden nur im Arbeitsspeicher gehalten, nicht gespeichert und nicht geloggt. Die Konsole zeigt nur Größe und Abrufweg.
