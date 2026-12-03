@@ -1,6 +1,6 @@
 {
   "name": "whatsapp-voice-transcriber",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Chrome-Erweiterung: Sprachnachrichten in WhatsApp Web per Klick mit einem OpenAI-kompatiblen Whisper-Dienst transkribieren.",
   "author": "Philipp Michalik",
   "license": "MIT",
