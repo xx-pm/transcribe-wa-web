@@ -55,7 +55,7 @@ const de = {
   "error.emptyResult": "Der Dienst hat keinen Text erkannt.",
   "error.badResponse": "Der Dienst hat eine unerwartete Antwort geliefert.",
   "error.audioUnavailable":
-    "Die Audiodatei dieser Nachricht ließ sich nicht eindeutig abrufen. Sie können sie herunterladen und über das Erweiterungssymbol manuell transkribieren.",
+    "Die Audiodatei dieser Nachricht ließ sich nicht eindeutig abrufen. Du kannst sie herunterladen und über das Erweiterungssymbol manuell transkribieren.",
   "error.conversionFailed": "Die Audiodatei konnte nicht lokal in WAV umgewandelt werden.",
   "error.extensionReloaded": "Die Erweiterung wurde neu geladen. Bitte WhatsApp Web neu laden.",
   "error.unknown": "Unbekannter Fehler bei der Transkription.",
@@ -83,9 +83,9 @@ const de = {
   "url.params": "Die Base URL darf keine Parameter (? oder #) enthalten.",
 
   "options.title": "Einstellungen – Sprachnachrichten transkribieren",
-  "options.intro": "Verbinden Sie einen Dienst mit OpenAI-kompatibler API, etwa OpenAI, OpenRouter oder einen lokalen Whisper-Server. Danach erscheinen „Transkribieren“ und „Zusammenfassen“ unter jeder Sprachnachricht.",
+  "options.intro": "Verbinde einen Dienst mit OpenAI-kompatibler API, etwa OpenAI, OpenRouter oder einen lokalen Whisper-Server. Danach erscheinen „Transkribieren“ und „Zusammenfassen“ unter jeder Sprachnachricht.",
   "options.connections": "Zugänge",
-  "options.connectionsIntro": "API-Keys und Adressen. Richten Sie nur die Dienste ein, die Sie nutzen.",
+  "options.connectionsIntro": "API-Keys und Adressen. Richte nur die Dienste ein, die du nutzt.",
   "options.models": "Modelle",
   "options.modelsIntro": "Welcher Dienst mit welchem Modell welche Aufgabe übernimmt.",
   "options.transcriptionDesc": "Wandelt die Sprachnachricht in Text um.",
@@ -159,7 +159,7 @@ const de = {
   "options.test": "Verbindung testen",
   "options.deleteKey": "API-Key löschen",
   "options.footnote":
-    "Nur die Sprachnachricht, die Sie ausdrücklich auswählen, wird an den eingestellten Dienst gesendet. Audio und Transkripte bleiben nur im Arbeitsspeicher und werden nicht gespeichert.",
+    "Nur die Sprachnachricht, die du ausdrücklich auswählst, wird an den eingestellten Dienst gesendet. Audio und Transkripte bleiben nur im Arbeitsspeicher und werden nicht gespeichert.",
   "options.enterApiKey": "Bitte einen API-Key eingeben.",
   "options.enterModel": "Bitte eine Modell-ID eingeben.",
   "options.saved": "Gespeichert. Audiodateien werden an {host} gesendet.",
@@ -179,7 +179,7 @@ const de = {
   "popup.title": "Audiodatei transkribieren",
   "popup.notConfigured": "Bitte zuerst den Transkriptionsdienst einrichten.",
   "popup.intro":
-    "In WhatsApp Web erscheint „Transkribieren“ direkt unter jeder Sprachnachricht. Lässt sich eine Nachricht dort nicht abrufen, wählen Sie hier eine gespeicherte Audiodatei aus.",
+    "In WhatsApp Web erscheint „Transkribieren“ direkt unter jeder Sprachnachricht. Lässt sich eine Nachricht dort nicht abrufen, wähle hier eine gespeicherte Audiodatei aus.",
   "popup.drop": "Audiodatei auswählen oder hierher ziehen",
   "popup.openTab": "In eigenem Tab öffnen",
   "popup.sendingTo": "Audio wird gesendet an {host}.",

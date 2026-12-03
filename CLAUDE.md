@@ -7,6 +7,7 @@ Chrome extension (MV3, TypeScript, Bun) that transcribes WhatsApp Web voice mess
 - `bun run build`: bundle `src/` into `dist/` (load `dist/` unpacked in Chrome)
 - `bun run typecheck`, `bun run test` (unit), `bun run test:e2e` (Playwright, needs ffmpeg + openssl; `CHROMIUM_PATH` optional, `E2E_LANG=en|de` forces the UI language)
 - `bun run icons`: regenerate PNG icons
+- `bun run capture-ui <dir>`: record the real UI (EN/DE, invented data) for README banners and store images in `docs/`; the brand frames live outside this repo
 
 ## Architecture rules
 
@@ -22,7 +23,7 @@ Chrome extension (MV3, TypeScript, Bun) that transcribes WhatsApp Web voice mess
 - Render provider/transcript text only via `textContent`. Do not log audio, transcripts or message ids (they contain phone numbers).
 - Content scripts are bundled as IIFE (classic scripts); the service worker is ESM.
 - Errors cross contexts as plain `ErrorInfo`; user text + action come from `describeError()` in `shared/errors.ts`.
-- Every user-facing string goes through `t()` in `shared/i18n.ts`, in both `de` and `en` (the typecheck enforces complete `en`). Static page markup uses `data-i18n` attributes. Manifest strings live in `static/_locales/`. German UI addresses the user formally ("Sie"). Console logs are English and never contain personal data.
+- Every user-facing string goes through `t()` in `shared/i18n.ts`, in both `de` and `en` (the typecheck enforces complete `en`). Static page markup uses `data-i18n` attributes. Manifest strings live in `static/_locales/`. German UI and German docs address the user with "du". Console logs are English and never contain personal data.
 - Options page and popup look like a calm app UI (`static/pages.css`): system font, soft gray background, white rounded cards with hairline rows, pill buttons, one dark primary action, light and dark mode via tokens. No web fonts, nothing loads remotely. Settings patterns: connections as expandable rows with a status badge, model choice as one row per task. The in-WhatsApp UI keeps WhatsApp's own look.
 
 ## Not verifiable in CI

@@ -2,7 +2,7 @@
 
 Texts for the developer dashboard, in English (default language, from `default_locale: "en"`) and German (add it as a second language on the **Store listing** tab). Name and summary come from `src/static/_locales/*/messages.json`; the store reads them from the uploaded ZIP and they can't be edited in the dashboard.
 
-Version: 0.5.0. Build the ZIP with `bun run package`.
+Version: 0.5.1. Build the ZIP with `bun run package`.
 
 ## Store listing tab
 
@@ -11,13 +11,13 @@ Version: 0.5.0. Build the ZIP with `bun run package`.
 | Category | Communication |
 | Language | English (default), German |
 | Store icon | `docs/store/store-icon-128.png` |
-| Screenshots (1280 × 800) | `docs/store/store-screenshot-1.png` to `-3.png` |
-| Small promo tile (440 × 280) | `docs/store/promo-small-440x280.png` |
-| Marquee promo tile (1400 × 560) | `docs/store/promo-marquee-1400x560.png` |
+| Screenshots (1280 × 800) | `docs/store/en/screenshot-1.png` to `-5.png`; German listing: `docs/store/de/` |
+| Small promo tile (440 × 280) | `docs/store/en/promo-small-440x280.png` |
+| Marquee promo tile (1400 × 560) | `docs/store/en/promo-marquee-1400x560.png` |
 | Homepage URL | https://www.pm-michalik.de/tools |
 | Support URL | https://github.com/xx-pm/transcribe-wa-web/issues |
 
-The screenshots still show the German interface in the old design, without **Summarize**. Make new ones for the update: an English set for the default listing and a German set for the German one.
+The images show the real interface of 0.5.0 with invented messages and fake keys. `bun run capture-ui <dir>` records the interface in both languages; the brand frames around it are maintained outside this repository.
 
 ### English
 
@@ -76,19 +76,19 @@ Die Erweiterung zeigt unter jeder Sprachnachricht in WhatsApp Web zwei Buttons:
 • Transkribieren: Der gesprochene Text erscheint direkt unter der Nachricht, in der Sprache, in der gesprochen wurde.
 • Zusammenfassen: ein, zwei Sätze und dazu die Punkte, Aufgaben und Termine aus der Nachricht.
 
-Den Dienst wählen Sie selbst:
+Den Dienst wählst du selbst:
 
-• OpenAI oder OpenRouter mit Ihrem eigenen API-Key
-• einen lokalen Whisper-Server auf Ihrem Rechner (etwa Speaches), dann verlässt das Audio Ihren Rechner nicht
+• OpenAI oder OpenRouter mit deinem eigenen API-Key
+• einen lokalen Whisper-Server auf deinem Rechner (etwa Speaches), dann verlässt das Audio deinen Rechner nicht
 • einen anderen OpenAI-kompatiblen Dienst, etwa Groq
 
 Transkription und Zusammenfassung können über verschiedene Dienste laufen, etwa ein lokaler Server für das Audio und OpenRouter für die Zusammenfassung.
 
 Datenschutz zuerst:
 
-• Gesendet wird nur die Sprachnachricht, die Sie anklicken, und nur an den eingestellten Dienst. Es gibt keinen Server der Erweiterung dazwischen.
+• Gesendet wird nur die Sprachnachricht, die du anklickst, und nur an den eingestellten Dienst. Es gibt keinen Server der Erweiterung dazwischen.
 • Nachrichten werden nicht abgespielt und nicht gespeichert. Transkripte und Zusammenfassungen bleiben nur bis zum Neuladen der Seite im Arbeitsspeicher.
-• Ihr API-Key bleibt in Ihrem Chrome-Profil und geht nur an den Host, für den Sie ihn eingegeben haben.
+• Dein API-Key bleibt in deinem Chrome-Profil und geht nur an den Host, für den du ihn eingegeben hast.
 • Open Source unter MIT-Lizenz: https://github.com/xx-pm/transcribe-wa-web
 
 Außerdem:
