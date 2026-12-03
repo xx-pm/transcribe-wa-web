@@ -161,7 +161,7 @@ src/
   static/_locales/              manifest name and description, English and German
 ```
 
-All interface text lives in `src/shared/i18n.ts`, in German and English. If an English translation is missing, `bun run typecheck` fails. Settings and fallback use the fonts DM Serif Display, Instrument Sans and Fragment Mono (SIL Open Font License). They ship with the extension and are never loaded from the network.
+All interface text lives in `src/shared/i18n.ts`, in German and English. If an English translation is missing, `bun run typecheck` fails. Settings and fallback use the system font; nothing is loaded from the network.
 
 Matching and concurrency: every state is keyed by the WhatsApp message ID (`data-id`), not by DOM nodes. Re-rendered rows, chat switches and lazily loaded messages therefore always find their own state. At most one request runs per message, and the service worker also blocks duplicate uploads per tab and message.
 

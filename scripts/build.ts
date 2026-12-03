@@ -41,25 +41,7 @@ async function build(): Promise<void> {
     ["popup/popup.css", "popup.css"],
   ];
   for (const [from, to] of statics) await cp(join(src, from), join(dist, to), { recursive: true });
-  await copyFonts();
   console.log(`Built extension into ${dist}`);
-}
-
-/** Brand fonts (SIL Open Font License), latin subset only; the license travels with them. */
-const FONTS: [pkg: string, files: string[]][] = [
-  ["instrument-sans", ["instrument-sans-latin-400-normal", "instrument-sans-latin-500-normal", "instrument-sans-latin-600-normal"]],
-  ["dm-serif-display", ["dm-serif-display-latin-400-normal"]],
-  ["fragment-mono", ["fragment-mono-latin-400-normal"]],
-];
-
-async function copyFonts(): Promise<void> {
-  const out = join(dist, "fonts");
-  await mkdir(out, { recursive: true });
-  for (const [pkg, files] of FONTS) {
-    const dir = join(root, "node_modules/@fontsource", pkg);
-    for (const file of files) await cp(join(dir, "files", `${file}.woff2`), join(out, `${file}.woff2`));
-    await cp(join(dir, "LICENSE"), join(out, `${pkg}-OFL.txt`));
-  }
 }
 
 await build();

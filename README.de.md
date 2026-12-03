@@ -161,7 +161,7 @@ src/
   static/_locales/              Name und Beschreibung im Manifest, Deutsch und Englisch
 ```
 
-Alle Texte der Oberfläche stehen in `src/shared/i18n.ts`, auf Deutsch und Englisch. Fehlt eine englische Übersetzung, schlägt `bun run typecheck` fehl. Einstellungen und Rückfallweg nutzen die Schriften DM Serif Display, Instrument Sans und Fragment Mono (SIL Open Font License). Sie liegen der Erweiterung bei und werden nicht aus dem Netz geladen.
+Alle Texte der Oberfläche stehen in `src/shared/i18n.ts`, auf Deutsch und Englisch. Fehlt eine englische Übersetzung, schlägt `bun run typecheck` fehl. Einstellungen und Rückfallweg nutzen die Systemschrift; nichts wird aus dem Netz geladen.
 
 Zuordnung und Nebenläufigkeit: Jeder Zustand ist an die WhatsApp-Nachrichten-ID gebunden (`data-id`), nicht an DOM-Knoten. Neu gerenderte Zeilen, Chatwechsel und nachgeladene Nachrichten finden so immer ihren eigenen Zustand. Pro Nachricht läuft höchstens eine Anfrage. Der Service Worker sperrt doppelte Uploads zusätzlich pro Tab und Nachricht.
 

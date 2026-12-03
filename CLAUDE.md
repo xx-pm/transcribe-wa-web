@@ -23,7 +23,7 @@ Chrome extension (MV3, TypeScript, Bun) that transcribes WhatsApp Web voice mess
 - Content scripts are bundled as IIFE (classic scripts); the service worker is ESM.
 - Errors cross contexts as plain `ErrorInfo`; user text + action come from `describeError()` in `shared/errors.ts`.
 - Every user-facing string goes through `t()` in `shared/i18n.ts`, in both `de` and `en` (the typecheck enforces complete `en`). Static page markup uses `data-i18n` attributes. Manifest strings live in `static/_locales/`. German UI addresses the user formally ("Sie"). Console logs are English and never contain personal data.
-- Options page and popup follow the PM brand (`static/pages.css`): white paper, ink, a yellow band, the fine grid only where no text sits, black pill for the one primary action. Fonts are bundled from `@fontsource` by `scripts/build.ts`, never loaded remotely. The in-WhatsApp UI keeps WhatsApp's own look.
+- Options page and popup look like a calm app UI (`static/pages.css`): system font, soft gray background, white rounded cards with hairline rows, pill buttons, one dark primary action, light and dark mode via tokens. No web fonts, nothing loads remotely. Settings patterns: connections as expandable rows with a status badge, model choice as one row per task. The in-WhatsApp UI keeps WhatsApp's own look.
 
 ## Not verifiable in CI
 

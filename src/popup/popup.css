@@ -1,21 +1,19 @@
-body { width: 380px; font-size: 14px; }
+body { width: 380px; }
 body.tab { width: auto; }
 
-.band-inner,
-main { padding-left: 18px; padding-right: 18px; }
-body.tab .band-inner,
+.top,
+main { padding-left: 16px; padding-right: 16px; }
+body.tab .top,
 body.tab main { max-width: 640px; margin: 0 auto; }
+body.tab .top { padding-top: 32px; }
 
-.band-inner { padding-top: 14px; padding-bottom: 18px; }
-/* The popup band is all text, and the grid never sits behind text. */
-body:not(.tab) .band::before { display: none; }
-.band-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.band-top .link { font-size: 13px; position: relative; }
-.band .display { font-size: 28px; margin-top: 10px; }
-body.tab .band .display { font-size: 40px; }
+.top { display: flex; align-items: center; gap: 10px; padding-top: 14px; padding-bottom: 4px; }
+.top h1 { flex: 1; font-size: 15px; }
+body.tab .top h1 { font-size: 20px; }
+.app-icon { width: 28px; height: 28px; border-radius: 8px; flex: none; }
+body.tab .app-icon { width: 40px; height: 40px; border-radius: 11px; }
 
-main { padding-top: 14px; padding-bottom: 18px; display: grid; gap: 12px; }
-#config { margin: 0; }
+main { padding-top: 10px; padding-bottom: 16px; display: grid; gap: 12px; }
 #config:empty { display: none; }
 .intro { font-size: 13px; color: var(--ink-muted); }
 
@@ -26,28 +24,29 @@ main { padding-top: 14px; padding-bottom: 18px; display: grid; gap: 12px; }
   display: grid;
   place-items: center;
   text-align: center;
-  min-height: 88px;
-  padding: 12px;
-  border: 1px dashed var(--ink-muted);
-  background: var(--paper);
+  min-height: 96px;
+  padding: 16px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink-muted);
   cursor: pointer;
   overflow-wrap: anywhere;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 .drop.dragover,
-.drop:hover { border-style: solid; border-color: var(--ink); background: var(--tint); }
+.drop:hover { border-color: var(--ink-muted); background: var(--surface-2); color: var(--ink); }
 .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
-button { font-size: 14px; padding: 7px 16px; min-height: 36px; }
-
-#result { display: grid; gap: 10px; }
+#result { display: grid; gap: 10px; padding: 14px 16px; }
 .result-actions { justify-content: flex-end; }
 #summary:not([hidden]) + .transcript {
   border-top: 1px solid var(--line);
   padding-top: 10px;
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 #error { gap: 6px; }
-#error .hint { color: inherit; opacity: 0.85; overflow-wrap: anywhere; margin: 0; }
+#error .hint { color: inherit; opacity: 0.85; overflow-wrap: anywhere; }
 #error .link { color: inherit; }

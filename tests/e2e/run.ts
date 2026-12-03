@@ -425,6 +425,9 @@ const options = await context.newPage();
 await options.goto(`chrome-extension://${extensionId}/options.html`);
 
 await check("Seiten sind vollständig übersetzt", async () => {
+  // Both pages load their settings before they translate; wait until they have.
+  await options.locator("h1").getByText(t("appName"), { exact: true }).waitFor(T);
+  await popup.locator("h1").getByText(t("popup.title"), { exact: true }).waitFor(T);
   for (const target of [options, popup]) {
     const result = await target.evaluate(() => ({
       lang: document.documentElement.lang,
@@ -448,6 +451,12 @@ await check("Content Script kann den API-Key nicht lesen", async () => {
 });
 
 /** A text in the other UI language, for the language switch. */
+/** Connections are collapsed rows; open one before filling its fields. */
+async function openConnection(id: string): Promise<void> {
+  const toggle = options.locator(`#toggle-${id}`);
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
+
 function inOtherLanguage<T>(read: () => T): T {
   const current = language();
   setLanguage(current === "de" ? "en" : "de");
@@ -474,6 +483,7 @@ await check("Speichern mit Freigabe des API-Hosts", async () => {
 });
 
 await check("Speichern validiert https", async () => {
+  await openConnection("custom");
   await options.fill("#url-custom", "http://insecure.example.com/v1");
   await options.fill("#key-custom", "sk-custom");
   await options.selectOption("#transcriptionProvider", "custom");
@@ -490,12 +500,16 @@ await check("Zugänge getrennt von der Modellwahl", async () => {
   await options.selectOption("#transcriptionProvider", "openai");
   assertEqual(await options.locator("#model").inputValue(), "whisper-test", "eigenes Modell bleibt");
   // OpenRouter only for summaries: preset model fills in, transcription stays untouched.
+  assertEqual(await options.locator('[data-provider="openrouter"] .badge').textContent(), t("options.statusMissing"), "OpenRouter noch nicht eingerichtet");
+  await openConnection("openrouter");
   await options.fill("#key-openrouter", "or-test");
+  assertEqual(await options.locator('[data-provider="openrouter"] .badge').textContent(), t("options.statusReady"), "OpenRouter bereit");
   await options.fill("#summaryModel", "");
   await options.selectOption("#summaryProvider", "openrouter");
   assertEqual(await options.locator("#summaryModel").inputValue(), "openai/gpt-6-luna", "OpenRouter-Modell");
   await options.locator("#summaryHostName").getByText("openrouter.ai").waitFor(T);
   // The saved key belongs to the https mock host and must not travel to another local port.
+  await openConnection("local");
   await options.fill("#url-local", "http://localhost:8000/v1");
   await options.getByText(t("options.keyOtherHost", { host: `localhost:${server.port}` })).waitFor(T);
   await options.selectOption("#summaryProvider", "off");
@@ -504,6 +518,7 @@ await check("Zugänge getrennt von der Modellwahl", async () => {
 
 await check("Lokalen Server ohne API-Key speichern", async () => {
   await options.reload();
+  await openConnection("local");
   await options.fill("#url-local", `http://localhost:${localServer.port}/v1`);
   await options.selectOption("#transcriptionProvider", "local");
   await options.fill("#model", "local-whisper");
@@ -523,7 +538,16 @@ await check("Verbindung testen prüft auch die Zusammenfassung", async () => {
 });
 
 // Before the language switch, so the screenshot shows the run's language.
-if (shots) await options.screenshot({ path: join(shots, "options.png"), fullPage: true });
+if (shots) {
+  await options.screenshot({ path: join(shots, "options.png"), fullPage: true });
+  await openConnection("openai");
+  await options.screenshot({ path: join(shots, "options-connection.png"), fullPage: true });
+  await options.emulateMedia({ colorScheme: "dark" });
+  await options.waitForTimeout(400); // let the color transitions finish
+  await options.screenshot({ path: join(shots, "options-dark.png"), fullPage: true });
+  await options.emulateMedia({ colorScheme: "light" });
+  await options.locator("#toggle-openai").click();
+}
 
 await check("Sprache lässt sich in den Einstellungen umstellen", async () => {
   const other = language() === "de" ? "en" : "de";

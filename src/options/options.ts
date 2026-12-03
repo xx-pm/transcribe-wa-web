@@ -1,6 +1,6 @@
 /**
- * Settings page. Credentials (one card per provider) are separate from the
- * choice of service and model for transcription and summaries.
+ * Settings page. Credentials (one expandable row per provider) are separate
+ * from the choice of service and model for transcription and summaries.
  */
 import { WAV_SAMPLE_RATE, bytesToBase64, encodeWav } from "../shared/audio";
 import { describeError, toErrorInfo } from "../shared/errors";
@@ -48,7 +48,7 @@ const permissionState = $<HTMLParagraphElement>("permissionState");
 const grantButton = $<HTMLButtonElement>("grant");
 const summaryProvider = $<HTMLSelectElement>("summaryProvider");
 const summaryProviderError = $<HTMLParagraphElement>("summaryProviderError");
-const summaryFields = $<HTMLDivElement>("summaryFields");
+const summaryFields = $<HTMLElement>("summaryFields");
 const summaryOffHint = $<HTMLParagraphElement>("summaryOffHint");
 const summaryModelInput = $<HTMLInputElement>("summaryModel");
 const summaryModelSuggestions = $<HTMLDataListElement>("summaryModelSuggestions");
@@ -88,10 +88,15 @@ function setStatus(text: string, tone: "ok" | "warn" | "error" | "" = ""): void 
   status.className = `status-line ${tone}`;
 }
 
-// ---------- connection cards ----------
+// ---------- connections ----------
 
 interface ConnectionCard {
   id: ProviderId;
+  row: HTMLDivElement;
+  body: HTMLDivElement;
+  toggle: HTMLButtonElement;
+  badge: HTMLSpanElement;
+  sub: HTMLSpanElement;
   url: HTMLInputElement | null;
   urlError: HTMLParagraphElement | null;
   key: HTMLInputElement;
@@ -112,12 +117,71 @@ function element<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** Neutral glyphs instead of brand logos. */
+const PROVIDER_GLYPHS: Record<ProviderId, string> = {
+  // sparkle: a hosted AI service
+  openai: "M12 3.5l1.9 5 5 1.9-5 1.9-1.9 5-1.9-5-5-1.9 5-1.9zM18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z",
+  // route: one key, many models
+  openrouter: "M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 18h6.5a3.5 3.5 0 0 0 0-7h-5a3.5 3.5 0 0 1 0-7H16",
+  // monitor: this computer
+  local: "M4 5h16v11H4zM9 20h6M12 16v4",
+  // link: any URL
+  custom: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1",
+};
+
+function providerMark(id: ProviderId): HTMLSpanElement {
+  const mark = element("span", { className: "provider-mark" });
+  mark.setAttribute("aria-hidden", "true");
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", PROVIDER_GLYPHS[id]);
+  svg.append(path);
+  mark.append(svg);
+  return mark;
+}
+
+function setExpanded(id: ProviderId, open: boolean): void {
+  const { row, body, toggle } = cards[id];
+  body.hidden = !open;
+  row.classList.toggle("open", open);
+  toggle.setAttribute("aria-expanded", String(open));
+  updateRowStatus(id);
+}
+
+/** Opens a connection's row so its fields can be filled in, and focuses the first one that needs input. */
+function openConnection(id: ProviderId, focus: "url" | "key" = "key"): void {
+  setExpanded(id, true);
+  const card = cards[id];
+  (focus === "url" && card.url ? card.url : card.key).focus();
+}
+
 function buildConnectionCards(): void {
   for (const id of PROVIDER_IDS) {
     const preset = PROVIDER_PRESETS[id];
-    const card = element("div", { className: "connection" });
-    card.dataset.provider = id;
-    card.append(element("h3", { textContent: t(PROVIDER_NAMES[id]) }), element("p", { className: "hint", textContent: t(PROVIDER_HINTS[id]) }));
+    const row = element("div", { className: "connection" });
+    row.dataset.provider = id;
+
+    const bodyId = `connection-${id}`;
+    const name = element("span", { className: "row-title", textContent: t(PROVIDER_NAMES[id]) });
+    const sub = element("span", { className: "hint" });
+    const badge = element("span", { className: "badge" });
+    const toggle = element("button", { type: "button", id: `toggle-${id}`, className: "secondary small" });
+    toggle.setAttribute("aria-controls", bodyId);
+    toggle.addEventListener("click", () => setExpanded(id, cards[id].body.hidden !== false));
+    const head = element(
+      "div",
+      { className: "connection-head" },
+      providerMark(id),
+      element("span", { className: "row-text" }, name, sub),
+      badge,
+      toggle,
+    );
+
+    const body = element("div", { className: "connection-body", id: bodyId, hidden: true });
+    body.append(element("p", { className: "hint", textContent: t(PROVIDER_HINTS[id]) }));
 
     let url: HTMLInputElement | null = null;
     let urlError: HTMLParagraphElement | null = null;
@@ -125,35 +189,57 @@ function buildConnectionCards(): void {
       url = element("input", { id: `url-${id}`, type: "url", autocomplete: "off", spellcheck: false });
       url.placeholder = preset.baseUrl || "https://api.example.com/v1";
       urlError = element("p", { className: "hint error-text", hidden: true });
-      card.append(element("label", { className: "field" }, element("span", { textContent: t("options.baseUrl") }), url, urlError));
+      body.append(element("label", { className: "field" }, element("span", { textContent: t("options.baseUrl") }), url, urlError));
     }
 
     const key = element("input", { id: `key-${id}`, type: "password", autocomplete: "off", spellcheck: false });
-    const toggle = element("button", { type: "button", className: "secondary", textContent: t("options.show") });
-    toggle.setAttribute("aria-pressed", "false");
-    toggle.addEventListener("click", () => {
-      const show = key.type === "password";
-      key.type = show ? "text" : "password";
-      toggle.textContent = t(show ? "options.hide" : "options.show");
-      toggle.setAttribute("aria-pressed", String(show));
+    const show = element("button", { type: "button", className: "ghost small", textContent: t("options.show") });
+    show.setAttribute("aria-pressed", "false");
+    show.addEventListener("click", () => {
+      const visible = key.type === "password";
+      key.type = visible ? "text" : "password";
+      show.textContent = t(visible ? "options.hide" : "options.show");
+      show.setAttribute("aria-pressed", String(visible));
     });
     const keyLabel = element("span", { id: `keyLabel-${id}` });
     const keyState = element("p", { className: "hint" });
     const deleteKey = element("button", { type: "button", className: "link delete-key", textContent: t("options.deleteKey") });
     deleteKey.addEventListener("click", () => void removeKey(id));
-    card.append(
-      element("label", { className: "field" }, keyLabel, element("span", { className: "input-row" }, key, toggle), keyState),
+    body.append(
+      element("label", { className: "field" }, keyLabel, element("span", { className: "input-wrap" }, key, show), keyState),
       deleteKey,
     );
 
-    cards[id] = { id, url, urlError, key, keyLabel, keyState, deleteKey };
+    row.append(head, body);
+    cards[id] = { id, row, body, toggle, badge, sub, url, urlError, key, keyLabel, keyState, deleteKey };
     url?.addEventListener("input", () => {
       showUrlError(id, null);
       refresh();
     });
     key.addEventListener("input", refresh);
-    connectionsBox.append(card);
+    connectionsBox.append(row);
   }
+}
+
+/** Status badge, the line under the name and the toggle label of one connection row. */
+function updateRowStatus(id: ProviderId): void {
+  const { badge, sub, toggle, body } = cards[id];
+  const ready = isConnectionReady(formConnection(id));
+  badge.textContent = t(ready ? "options.statusReady" : "options.statusMissing");
+  badge.className = `badge ${ready ? "ok" : "muted"}`;
+
+  const forTranscription = currentTranscriptionProvider() === id;
+  const forSummary = currentSummaryProvider() === id;
+  sub.textContent = t(
+    forTranscription && forSummary
+      ? "options.usedForBoth"
+      : forTranscription
+        ? "options.usedForTranscription"
+        : forSummary
+          ? "options.usedForSummary"
+          : "options.notUsed",
+  );
+  toggle.textContent = t(body.hidden === false ? "options.close" : ready ? "options.edit" : "options.setUp");
 }
 
 function showUrlError(id: ProviderId, message: string | null): void {
@@ -263,6 +349,7 @@ function updateModelHints(): void {
 
   const summary = currentSummaryProvider();
   summaryFields.hidden = summary === "off";
+  summaryModelHint.hidden = summary === "off";
   summaryOffHint.hidden = summary !== "off";
   if (summary !== "off") {
     suggestions(summaryModelSuggestions, PROVIDER_PRESETS[summary].summaryModels);
@@ -270,6 +357,21 @@ function updateModelHints(): void {
     const endpoint = validateBaseUrl(baseUrl).ok ? chatEndpoint(baseUrl) : "{Base URL}/chat/completions";
     summaryModelHint.textContent = t(summary === "local" ? "options.summaryHintLocal" : "options.summaryHint", { endpoint });
   }
+}
+
+/** Under a service choice: says when the chosen service still needs setting up, with a shortcut to it. */
+function showProviderHint(box: HTMLParagraphElement, id: ProviderId | "off"): void {
+  if (id === "off" || isConnectionReady(formConnection(id))) {
+    box.hidden = true;
+    return;
+  }
+  const setUp = element("button", { type: "button", className: "link", textContent: t("options.setUp") });
+  setUp.addEventListener("click", () => {
+    cards[id].row.scrollIntoView({ block: "center", behavior: "smooth" });
+    openConnection(id, PROVIDER_PRESETS[id].fixedBaseUrl ? "key" : "url");
+  });
+  box.replaceChildren(t("options.connectionMissing", { provider: t(PROVIDER_NAMES[id]) }), " ", setUp);
+  box.hidden = false;
 }
 
 /** Shows where audio and transcripts go and whether Chrome granted access. */
@@ -310,6 +412,9 @@ function refresh(): void {
   for (const id of PROVIDER_IDS) updateKeyUi(id);
   fillProviderSelect(transcriptionProvider, false);
   fillProviderSelect(summaryProvider, true);
+  for (const id of PROVIDER_IDS) updateRowStatus(id);
+  showProviderHint(transcriptionProviderError, currentTranscriptionProvider());
+  showProviderHint(summaryProviderError, currentSummaryProvider());
   updateModelHints();
   void refreshHostInfo();
 }
@@ -358,21 +463,19 @@ function isDirty(): boolean {
   return saved !== undefined && comparable(readForm()) !== comparable(saved);
 }
 
-/** Checks one provider's card; reports problems at the card and returns false. */
+/** Checks one provider's connection; on a problem it opens the row and returns false. */
 function checkConnection(id: ProviderId, errorBox: HTMLParagraphElement): boolean {
   const connection = formConnection(id);
   const validation = validateBaseUrl(connection.baseUrl);
   if (!validation.ok) {
     showUrlError(id, validation.reason);
-    cards[id].url?.focus();
-    errorBox.hidden = false;
-    errorBox.textContent = t("options.connectionMissing", { provider: t(PROVIDER_NAMES[id]) });
+    showProviderHint(errorBox, id);
+    openConnection(id, "url");
     return false;
   }
   if (!connection.apiKey && requiresApiKey(connection.baseUrl)) {
-    cards[id].key.focus();
-    errorBox.hidden = false;
-    errorBox.textContent = t("options.connectionMissing", { provider: t(PROVIDER_NAMES[id]) });
+    showProviderHint(errorBox, id);
+    openConnection(id, "key");
     return false;
   }
   errorBox.hidden = true;
@@ -423,8 +526,6 @@ form.addEventListener("submit", async (event) => {
       summaryModelInput.focus();
       return;
     }
-  } else {
-    summaryProviderError.hidden = true;
   }
 
   // Must be the first await so Chrome still sees the click as a user gesture.
@@ -513,12 +614,10 @@ testButton.addEventListener("click", async () => {
 
 transcriptionProvider.addEventListener("change", () => {
   applyModelDefault(modelInput, currentTranscriptionProvider(), "transcription");
-  transcriptionProviderError.hidden = true;
   refresh();
 });
 summaryProvider.addEventListener("change", () => {
   applyModelDefault(summaryModelInput, currentSummaryProvider(), "summary");
-  summaryProviderError.hidden = true;
   refresh();
 });
 for (const input of [modelInput, summaryModelInput]) input.addEventListener("input", () => void refreshHostInfo());
@@ -546,7 +645,7 @@ async function init(): Promise<void> {
     hostInfo.scrollIntoView({ block: "center" });
     if (!grantButton.hidden) grantButton.focus();
   } else if (!isConnectionReady(saved.connections[saved.transcription.provider])) {
-    cards[saved.transcription.provider].key.focus();
+    openConnection(saved.transcription.provider, PROVIDER_PRESETS[saved.transcription.provider].fixedBaseUrl ? "key" : "url");
   }
 }
 
