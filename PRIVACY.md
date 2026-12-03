@@ -2,6 +2,8 @@
 
 Gilt für die Chrome-Erweiterung „Sprachnachrichten transkribieren für WhatsApp Web“ ([Quellcode](https://github.com/xx-pm/transcribe-wa-web)). Stand: 3. Dezember 2026.
 
+Diese Erklärung steht auch auf [pm-michalik.de/de/privacy/transcribe-wa-web](https://www.pm-michalik.de/de/privacy/transcribe-wa-web). Die Fassung dort ist im Chrome Web Store verlinkt.
+
 ## Kurz gesagt
 
 Die Erweiterung hat keinen eigenen Server. Der Entwickler erhält keine Daten: keine Audiodateien, keine Transkripte, keine API-Keys, keine Nutzungsstatistiken.
@@ -30,4 +32,4 @@ Daten werden nicht verkauft, nicht für Werbung genutzt und nicht für Zwecke ve
 
 ## Kontakt
 
-Fragen und Hinweise bitte als [Issue auf GitHub](https://github.com/xx-pm/transcribe-wa-web/issues) oder über [pm-michalik.de](https://pm-michalik.de).
+Philipp Michalik, [hello@pm-michalik.de](mailto:hello@pm-michalik.de), Anschrift im [Impressum](https://www.pm-michalik.de/de/imprint). Fragen und Hinweise gern auch als [Issue auf GitHub](https://github.com/xx-pm/transcribe-wa-web/issues).
