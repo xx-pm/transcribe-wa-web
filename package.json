@@ -1,6 +1,6 @@
 {
   "name": "whatsapp-voice-transcriber",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Chrome-Erweiterung: Sprachnachrichten in WhatsApp Web per Klick mit einem OpenAI-kompatiblen Whisper-Dienst transkribieren.",
   "author": "Philipp Michalik",
   "license": "MIT",
@@ -16,6 +16,7 @@
     "dev": "bun run scripts/build.ts --watch",
     "package": "bun run scripts/package.ts",
     "icons": "bun run scripts/make-icons.ts",
+    "capture-ui": "bun run build && bun run scripts/capture-ui.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test tests/unit",
     "test:e2e": "bun run build && bun run tests/e2e/run.ts"
