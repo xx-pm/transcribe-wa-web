@@ -17,6 +17,10 @@ A Chrome extension (Manifest V3) that transcribes voice messages in WhatsApp Web
 
 ## Installation
 
+Install the extension from the [Chrome Web Store](https://chromewebstore.google.com/detail/hjhkdnpkjjfjaaajgkdcoglodhmdehmn). The settings open automatically after installation. Later you reach them from the extension icon → **Settings**.
+
+### From source
+
 Requirements: Chrome 116 or later and [Bun](https://bun.sh).
 
 ```bash

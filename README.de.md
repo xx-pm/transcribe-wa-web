@@ -17,6 +17,10 @@ Chrome-Erweiterung (Manifest V3). Sie transkribiert Sprachnachrichten in WhatsAp
 
 ## Installation
 
+Installiere die Erweiterung aus dem [Chrome Web Store](https://chromewebstore.google.com/detail/hjhkdnpkjjfjaaajgkdcoglodhmdehmn). Nach der Installation öffnen sich die Einstellungen automatisch. Später erreichst du sie über das Erweiterungssymbol → **Einstellungen**.
+
+### Aus dem Quellcode
+
 Voraussetzungen: Chrome ab Version 116 und [Bun](https://bun.sh).
 
 ```bash
